@@ -15,11 +15,13 @@ import { gateway } from '../files/gateway.ts';
 import { displayPath, joinPath } from '../files/path.ts';
 import { createFilesRest, createReviewRest, errorMessage, type RepoStatus } from '../files/rest.ts';
 import { EmptyState, ErrorBanner, HeaderAction, Loading } from '../files/ui.tsx';
+import { Tabs, TabsList, TabsTrigger } from '../components/tabs/index.ts';
 import { Codicon } from '../ui/Codicon.tsx';
 import { copyText } from '../ui/clipboard.ts';
 import { ActionSheet, type SheetAction } from '../ui/Sheet.tsx';
 import { mixPct } from '../ui/color.ts';
-import { MONO, useTokens, type Tokens } from '../ui/tokens.ts';
+import { PAGE_INSET, SPACE, TOUCH, TYPE } from '../ui/native.ts';
+import { MONO, useTokens } from '../ui/tokens.ts';
 import { DiffCount } from './DiffCount.tsx';
 import {
   buildReviewFlatList,
@@ -57,8 +59,8 @@ export type ReviewScreenProps = {
 let rememberedScope: ReviewScope = 'uncommitted';
 let rememberedTreeMode: 'tree' | 'list' = 'tree';
 
-const INDENT = 12;
-const BASE_INSET = 14;
+const INDENT = SPACE.md;
+const BASE_INSET = SPACE.lg;
 
 export default function ReviewScreen({ cwd: givenCwd, scope: givenScope, base: givenBase, focusPath, onClose, onOpenDiff, onOpenFile }: ReviewScreenProps) {
   const t = useTokens();
@@ -147,8 +149,8 @@ export default function ReviewScreen({ cwd: givenCwd, scope: givenScope, base: g
           accessibilityState={{ expanded: isOpen }}
           style={({ pressed }) => [styles.row, { paddingLeft: indent }, pressed && { backgroundColor: t.uiRowActiveBackground }]}
         >
-          <Codicon name={isOpen ? 'folder-opened' : 'folder'} size={14} color={t.uiTextTertiary} />
-          <Text numberOfLines={1} style={[styles.name, { color: t.uiTextSecondary }]}>
+          <Codicon name={isOpen ? 'folder-opened' : 'folder'} size={16} color={t.uiTextTertiary} />
+          <Text numberOfLines={1} style={[TYPE.label, { color: t.uiTextSecondary }]}>
             {node.name}
           </Text>
           {!isOpen ? <DiffCount added={node.added} removed={node.removed} /> : null}
@@ -168,13 +170,13 @@ export default function ReviewScreen({ cwd: givenCwd, scope: givenScope, base: g
         accessibilityHint="Long press for more actions"
         style={({ pressed }) => [styles.row, { paddingLeft: indent }, pressed && { backgroundColor: t.uiRowActiveBackground }]}
       >
-        <Codicon name={glyph.icon} size={14} color={tint} />
+        <Codicon name={glyph.icon} size={16} color={tint} />
         <View style={styles.fileText}>
-          <Text numberOfLines={1} style={[styles.name, { color: t.uiTextSecondary, flexShrink: 0, maxWidth: '100%' }]}>
+          <Text numberOfLines={1} style={[TYPE.label, { color: t.uiTextSecondary, flexShrink: 0, maxWidth: '100%' }]}>
             {node.name}
           </Text>
           {node.dir ? (
-            <Text numberOfLines={1} ellipsizeMode="head" style={{ color: t.uiTextTertiary, fontSize: 11, flexShrink: 1, marginLeft: 6 }}>
+            <Text numberOfLines={1} ellipsizeMode="head" style={[TYPE.micro, { color: t.uiTextTertiary, flexShrink: 1, marginLeft: SPACE.xs }]}>
               {node.dir}
             </Text>
           ) : null}
@@ -191,6 +193,7 @@ export default function ReviewScreen({ cwd: givenCwd, scope: givenScope, base: g
     <OverlayScreen
       title="Review"
       onBack={onClose}
+      largeTitle
       trailing={
         <View style={styles.actions}>
           <HeaderAction icon={treeMode === 'tree' ? 'list-flat' : 'list-tree'} label={treeMode === 'tree' ? 'View as list' : 'View as tree'} onPress={toggleTreeMode} disabled={!hasFiles} />
@@ -199,12 +202,12 @@ export default function ReviewScreen({ cwd: givenCwd, scope: givenScope, base: g
       }
     >
       <View style={[styles.info, { borderBottomColor: t.uiStrokeQuaternary }]}>
-        <Codicon name="git-branch" size={13} color={t.uiTextTertiary} />
-        <Text numberOfLines={1} style={{ flex: 1, color: t.uiTextSecondary, fontFamily: MONO, fontSize: 11 }}>
+        <Codicon name="git-branch" size={14} color={t.uiTextTertiary} />
+        <Text numberOfLines={1} style={[TYPE.micro, { flex: 1, color: t.uiTextSecondary, fontFamily: MONO }]}>
           {subtitle || displayPath(cwd) || 'Loading'}
         </Text>
       </View>
-      <ScopeRow t={t} scope={scope} onSelect={setScope} />
+      <ScopeRow scope={scope} onSelect={setScope} />
       {error ? <ErrorBanner text={error} /> : null}
       {loading && !list ? (
         <Loading label="Loading changes" />
@@ -222,7 +225,7 @@ export default function ReviewScreen({ cwd: givenCwd, scope: givenScope, base: g
           ListEmptyComponent={
             list ? <EmptyState title="No diffs" body={scope === 'lastTurn' && !effectiveBase ? 'The last turn has no starting point yet.' : undefined} /> : null
           }
-          contentContainerStyle={hasFiles ? { paddingVertical: 4 } : styles.emptyList}
+          contentContainerStyle={hasFiles ? { paddingVertical: SPACE.xs } : styles.emptyList}
         />
       )}
       <ActionSheet visible={actions !== null} title={actions ? displayPath(actions.path) : undefined} actions={actions ? rowActions(actions) : []} onClose={() => setActions(null)} />
@@ -230,40 +233,28 @@ export default function ReviewScreen({ cwd: givenCwd, scope: givenScope, base: g
   );
 }
 
-/** desktop `ReviewScopeRow`: a tinted track with a raised pill on the active scope. */
-function ScopeRow({ t, scope, onSelect }: { t: Tokens; scope: ReviewScope; onSelect: (scope: ReviewScope) => void }) {
+/** desktop `ReviewScopeRow`: beUI's segment tabs for the three change scopes. */
+function ScopeRow({ scope, onSelect }: { scope: ReviewScope; onSelect: (scope: ReviewScope) => void }) {
   return (
     <View style={styles.scopeWrap}>
-      <View style={[styles.track, { backgroundColor: t.uiBgTertiary }]} accessibilityRole="tablist">
-        {REVIEW_SCOPES.map(({ id, label }) => {
-          const active = id === scope;
-          return (
-            <Pressable
-              key={id}
-              onPress={() => onSelect(id)}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: active }}
-              style={[styles.segment, active && { backgroundColor: t.dtBackground }]}
-            >
-              <Text numberOfLines={1} style={{ color: active ? t.uiTextPrimary : t.uiTextTertiary, fontSize: 11, fontWeight: '500' }}>
-                {label}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      <Tabs value={scope} onValueChange={(next) => onSelect(next as ReviewScope)} variant="segment">
+        <TabsList>
+          {REVIEW_SCOPES.map(({ id, label }) => (
+            <TabsTrigger key={id} value={id}>
+              {label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  actions: { flexDirection: 'row', alignItems: 'center' },
-  info: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
-  scopeWrap: { paddingHorizontal: 8, paddingTop: 8, paddingBottom: 6 },
-  track: { flexDirection: 'row', gap: 2, padding: 2, borderRadius: 5 },
-  segment: { flex: 1, minHeight: 32, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, borderRadius: 3 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingRight: 12 },
-  name: { fontSize: 12, flexShrink: 1 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
+  info: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: PAGE_INSET, paddingVertical: SPACE.sm, borderBottomWidth: StyleSheet.hairlineWidth },
+  scopeWrap: { paddingHorizontal: SPACE.sm, paddingTop: SPACE.sm, paddingBottom: SPACE.xs },
+  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: TOUCH - SPACE.xs, paddingRight: SPACE.md },
   fileText: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'baseline' },
   staged: { width: 6, height: 6, borderRadius: 3 },
   emptyList: { flexGrow: 1 },

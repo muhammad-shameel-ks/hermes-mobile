@@ -6,10 +6,12 @@
  */
 
 import { memo, useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { FlatList } from 'react-native-gesture-handler';
 
+import { Button } from '../../components/button/index.ts';
 import { Codicon } from '../../ui/Codicon.tsx';
+import { ROUND, SPACE, TOUCH, TYPE } from '../../ui/native.ts';
 import { useTokens } from '../../ui/tokens.ts';
 import { usePullRefresh } from '../../ui/usePullRefresh.tsx';
 import type { LaneItem } from '../laneListItems.ts';
@@ -66,8 +68,8 @@ export const LanePage = memo(function LanePage({
       item.kind === 'group' ? (
         <View style={styles.group}>
           {item.assignee !== UNASSIGNED_GROUP ? <Avatar name={item.assignee} size={14} /> : null}
-          <Text style={[styles.groupLabel, { color: t.uiTextQuaternary }]}>{item.assignee}</Text>
-          <Text style={[styles.groupLabel, { color: t.uiTextQuaternary }]}>{item.count}</Text>
+          <Text style={[TYPE.micro, styles.groupLabel, { color: t.uiTextQuaternary }]}>{item.assignee}</Text>
+          <Text style={[TYPE.micro, styles.groupLabel, { color: t.uiTextQuaternary }]}>{item.count}</Text>
         </View>
       ) : (
         <TaskCard
@@ -94,34 +96,31 @@ export const LanePage = memo(function LanePage({
       refreshControl={pull.refreshControl}
       onScroll={pull.track}
       scrollEventThrottle={16}
-      contentContainerStyle={[styles.content, { paddingBottom: bottomInset + 24 }]}
+      contentContainerStyle={[styles.content, { paddingBottom: bottomInset + SPACE.xxl }]}
       ItemSeparatorComponent={Gap}
       ListHeaderComponent={
         <>
           {pull.header}
-          <Text style={[styles.help, { color: t.uiTextQuaternary }]}>{laneHelp(lane)}</Text>
+          <Text style={[TYPE.caption, styles.help, { color: t.uiTextQuaternary }]}>{laneHelp(lane)}</Text>
         </>
       }
       ListEmptyComponent={
         <View style={styles.empty}>
-          <Text style={{ color: t.uiTextQuaternary, fontSize: 12 }}>{locked ? K.laneEmptyLocked : K.empty}</Text>
+          <Text style={[TYPE.caption, { color: t.uiTextQuaternary }]}>{locked ? K.laneEmptyLocked : K.empty}</Text>
         </View>
       }
       ListFooterComponent={
         locked ? null : (
-          <Pressable
+          <Button
+            variant="outline"
+            size="lg"
             onPress={() => onAdd(lane)}
-            accessibilityRole="button"
             accessibilityLabel={K.newTaskIn(laneLabel(lane))}
-            style={({ pressed }) => [
-              styles.add,
-              { borderColor: t.uiStrokeSecondary, borderRadius: t.radius.md },
-              pressed && { backgroundColor: t.uiControlHoverBackground },
-            ]}
+            startIcon={(props) => <Codicon name="add" size={props.size} color={props.color as string} />}
+            style={[styles.add, { borderColor: t.uiStrokeSecondary }]}
           >
-            <Codicon name="add" size={13} color={t.uiTextTertiary} />
-            <Text style={{ color: t.uiTextTertiary, fontSize: 12.5 }}>{K.newTaskIn(laneLabel(lane))}</Text>
-          </Pressable>
+            {K.newTaskIn(laneLabel(lane))}
+          </Button>
         )
       }
     />
@@ -133,11 +132,17 @@ function Gap() {
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 12, paddingTop: 4, flexGrow: 1 },
-  help: { fontSize: 11.5, lineHeight: 16, paddingHorizontal: 4, paddingTop: 6, paddingBottom: 10 },
-  gap: { height: 8 },
-  group: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 4, paddingTop: 6 },
-  groupLabel: { fontSize: 11, fontVariant: ['tabular-nums'] },
-  empty: { alignItems: 'center', paddingVertical: 32 },
-  add: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44, marginTop: 10, borderWidth: 1, borderStyle: 'dashed' },
+  content: { paddingHorizontal: SPACE.md, paddingTop: SPACE.xs, flexGrow: 1 },
+  help: { paddingHorizontal: SPACE.xs, paddingTop: SPACE.sm, paddingBottom: SPACE.md },
+  gap: { height: SPACE.sm },
+  group: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: SPACE.xs, paddingTop: SPACE.sm },
+  groupLabel: { fontVariant: ['tabular-nums'] },
+  empty: { alignItems: 'center', paddingVertical: SPACE.xxxl },
+  add: {
+    width: '100%',
+    minHeight: TOUCH,
+    marginTop: SPACE.md,
+    borderStyle: 'dashed',
+    borderRadius: ROUND.control,
+  },
 });

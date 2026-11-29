@@ -6,10 +6,12 @@
  */
 
 import { memo, useEffect, useRef } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { ButtonRoot } from '../../components/button/button.tsx';
 import { mixPct } from '../../ui/color.ts';
 import { tick } from '../../ui/haptics.ts';
+import { ROUND, SPACE, TYPE } from '../../ui/native.ts';
 import { useTokens } from '../../ui/tokens.ts';
 import { laneTone, type FlowSegment } from '../model.ts';
 import { laneLabel } from '../text.ts';
@@ -46,8 +48,10 @@ export const LaneRail = memo(function LaneRail({ segments, active, onSelect }: {
           const tone = laneTone(segment.name, t);
           const dim = boardHasWork && segment.count === 0 && !selected;
           return (
-            <Pressable
+            <ButtonRoot
               key={segment.name}
+              variant="ghost"
+              size="sm"
               onLayout={(event) => {
                 offsets.current[index] = event.nativeEvent.layout.x;
               }}
@@ -62,13 +66,13 @@ export const LaneRail = memo(function LaneRail({ segments, active, onSelect }: {
               accessibilityLabel={`${laneLabel(segment.name)}, ${segment.count}`}
               style={[
                 styles.chip,
-                { borderRadius: t.radius.full, backgroundColor: selected ? mixPct(tone, 0.16, 'transparent') : 'transparent', opacity: dim ? 0.5 : 1 },
+                { backgroundColor: selected ? mixPct(tone, 0.16, 'transparent') : 'transparent', opacity: dim ? 0.5 : 1 },
               ]}
             >
               <View style={[styles.dot, { backgroundColor: tone }]} />
-              <Text style={[styles.label, { color: selected ? tone : t.uiTextTertiary }]}>{laneLabel(segment.name)}</Text>
-              {segment.count > 0 ? <Text style={[styles.count, { color: selected ? tone : t.uiTextQuaternary }]}>{segment.count}</Text> : null}
-            </Pressable>
+              <Text style={[TYPE.micro, styles.label, { color: selected ? tone : t.uiTextTertiary }]}>{laneLabel(segment.name)}</Text>
+              {segment.count > 0 ? <Text style={[TYPE.micro, styles.count, { color: selected ? tone : t.uiTextQuaternary }]}>{segment.count}</Text> : null}
+            </ButtonRoot>
           );
         })}
       </ScrollView>
@@ -78,10 +82,10 @@ export const LaneRail = memo(function LaneRail({ segments, active, onSelect }: {
 
 const styles = StyleSheet.create({
   root: { borderBottomWidth: StyleSheet.hairlineWidth },
-  ribbon: { flexDirection: 'row', height: RIBBON_H, marginHorizontal: 16, marginTop: 4, borderRadius: RIBBON_H / 2, overflow: 'hidden', gap: 1 },
-  chips: { paddingHorizontal: 10, paddingVertical: 8, gap: 2 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, paddingHorizontal: 10 },
+  ribbon: { flexDirection: 'row', height: RIBBON_H, marginHorizontal: SPACE.lg, marginTop: SPACE.xs, borderRadius: RIBBON_H / 2, overflow: 'hidden', gap: 1 },
+  chips: { paddingHorizontal: 10, paddingVertical: SPACE.sm, gap: 2, alignItems: 'center' },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, paddingHorizontal: 10, borderRadius: ROUND.pill },
   dot: { width: 6, height: 6, borderRadius: 3 },
-  label: { fontSize: 12, fontWeight: '600', letterSpacing: 0.5, textTransform: 'uppercase' },
-  count: { fontSize: 11, fontVariant: ['tabular-nums'] },
+  label: { fontWeight: '600', letterSpacing: 0.5, textTransform: 'uppercase' },
+  count: { fontVariant: ['tabular-nums'] },
 });

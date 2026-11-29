@@ -1,21 +1,25 @@
 /**
- * The settings page's building blocks, ported from the desktop's
- * app/settings/primitives.tsx and components/ui/button.tsx: a titled section, the
- * one list row, a pill and the three button variants. Colours come from the
- * tokens; the phone only stacks a row's control under its description (the
- * desktop does the same below its `@2xl` container width) and lifts button
- * height to a touch target.
+ * The settings page's building blocks: grouped native cards, the large section
+ * heading, list and toggle rows, the segmented control, detail lines and the
+ * button variants. Controls are beUI's Switch, Tabs (segment) and Button so the
+ * settings surfaces share the native app's motion and press feedback. Colours
+ * come from the tokens; spacing, type and radii come from the native scale.
  */
 
-import type { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Children, Fragment, isValidElement, type ReactNode } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View, type ColorValue, type StyleProp, type ViewStyle } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Button, StatefulButton } from '../components/button/index.ts';
+import { Switch } from '../components/switch/index.ts';
+import { Tabs, TabsList, TabsTrigger } from '../components/tabs/index.ts';
+import { RowDivider, SectionCard, SectionHeader } from '../ui/beui/primitives.tsx';
 import { Codicon, type CodiconName } from '../ui/Codicon.tsx';
+import { PAGE_INSET, ROUND, ROW_MIN_HEIGHT, SPACE, TYPE } from '../ui/native.ts';
 import { MONO, useTokens } from '../ui/tokens.ts';
-import { GlyphSpinner } from '../ui/loaders/GlyphSpinner.tsx';
 import { usePullRefresh } from '../ui/usePullRefresh.tsx';
+
 /** `SettingsContent`: the scrolling page body */
 export function SettingsContent({ children, refreshing, onRefresh }: { children: ReactNode; refreshing?: boolean; onRefresh?: () => void }) {
   const insets = useSafeAreaInsets();
@@ -23,7 +27,7 @@ export function SettingsContent({ children, refreshing, onRefresh }: { children:
   return (
     <ScrollView
       style={styles.flex}
-      contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: Math.max(insets.bottom, 12) + 40 }}
+      contentContainerStyle={{ paddingHorizontal: PAGE_INSET, paddingTop: SPACE.sm, paddingBottom: Math.max(insets.bottom, SPACE.md) + SPACE.xxxl }}
       keyboardShouldPersistTaps="handled"
       refreshControl={onRefresh ? pull.refreshControl : undefined}
       onScroll={onRefresh ? pull.track : undefined}
@@ -35,18 +39,48 @@ export function SettingsContent({ children, refreshing, onRefresh }: { children:
   );
 }
 
-/** `SettingsSection`: heading plus body with the shared vertical rhythm */
-export function SettingsSection({ title, icon, meta, aside, children }: { title: string; icon?: CodiconName; meta?: string; aside?: ReactNode; children: ReactNode }) {
-  const t = useTokens();
+/** Rows in a grouped card get an inset hairline between them, fragments included. */
+function withDividers(children: ReactNode): ReactNode[] {
+  const rows: ReactNode[] = [];
+  const visit = (node: ReactNode) => {
+    Children.forEach(node, (child) => {
+      if (child == null || typeof child === 'boolean') return;
+      if (isValidElement<{ children?: ReactNode }>(child) && child.type === Fragment) {
+        visit(child.props.children);
+        return;
+      }
+      if (rows.length > 0) rows.push(<RowDivider key={`divider-${rows.length}`} inset={SPACE.lg} />);
+      const bare = isValidElement(child) && (child.type === Text || child.type === View);
+      rows.push(bare ? <View key={`block-${rows.length}`} style={styles.cardText}>{child}</View> : child);
+    });
+  };
+  visit(children);
+  return rows;
+}
+
+/** `SettingsSection`: a muted section label over one grouped card of rows */
+export function SettingsSection({
+  title,
+  meta,
+  aside,
+  children,
+}: {
+  title: string;
+  icon?: CodiconName;
+  meta?: string;
+  aside?: ReactNode;
+  children: ReactNode;
+}) {
+  const trailing = meta || aside ? (
+    <View style={styles.headerTrailing}>
+      {meta ? <Pill>{meta}</Pill> : null}
+      {aside}
+    </View>
+  ) : undefined;
   return (
     <View style={styles.section}>
-      <View style={styles.heading}>
-        {icon ? <Codicon name={icon} size={16} color={t.uiTextTertiary} /> : null}
-        <Text style={{ color: t.uiTextPrimary, fontSize: t.type.text, fontWeight: '500' }}>{title}</Text>
-        {meta ? <Pill>{meta}</Pill> : null}
-        {aside ? <View style={styles.aside}>{aside}</View> : null}
-      </View>
-      {children}
+      <SectionHeader trailing={trailing}>{title}</SectionHeader>
+      <SectionCard>{withDividers(children)}</SectionCard>
     </View>
   );
 }
@@ -60,6 +94,7 @@ export function ListRow({
   onPress,
   trailing,
   disabled,
+  icon,
 }: {
   title: ReactNode;
   description?: ReactNode;
@@ -68,19 +103,25 @@ export function ListRow({
   onPress?: () => void;
   trailing?: ReactNode;
   disabled?: boolean;
+  icon?: CodiconName;
 }) {
   const t = useTokens();
   const body = (
     <>
+      {icon ? (
+        <View style={styles.rowIcon}>
+          <Codicon name={icon} size={22} color={t.uiTextSecondary} />
+        </View>
+      ) : null}
       <View style={styles.rowText}>
-        <Text style={{ color: t.uiTextPrimary, fontSize: t.type.text, fontWeight: '500' }}>{title}</Text>
+        <Text style={[TYPE.row, { color: t.uiTextPrimary }]}>{title}</Text>
         {description ? (
-          <Text style={{ color: t.uiTextTertiary, fontSize: t.type.caption, lineHeight: t.type.captionLineHeight, marginTop: 4 }}>{description}</Text>
+          <Text style={[TYPE.caption, { color: t.uiTextTertiary, marginTop: 2 }]}>{description}</Text>
         ) : null}
-        {hint ? <Text style={{ color: t.uiTextQuaternary, fontFamily: MONO, fontSize: 11, marginTop: 4 }}>{hint}</Text> : null}
+        {hint ? <Text style={[TYPE.micro, { color: t.uiTextQuaternary, fontFamily: MONO, marginTop: 4 }]}>{hint}</Text> : null}
         {action ? <View style={styles.action}>{action}</View> : null}
       </View>
-      {trailing}
+      {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
     </>
   );
   if (!onPress) return <View style={styles.row}>{body}</View>;
@@ -89,14 +130,15 @@ export function ListRow({
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
-      style={({ pressed }) => [styles.row, pressed && { backgroundColor: t.uiRowActiveBackground }, disabled && { opacity: 0.5 }]}
+      android_ripple={disabled ? undefined : { color: t.uiRowActiveBackground }}
+      style={({ pressed }) => [styles.row, pressed && !disabled && { backgroundColor: t.uiRowActiveBackground }, disabled && { opacity: 0.5 }]}
     >
       {body}
     </Pressable>
   );
 }
 
-/** `ToggleRow`: the one boolean row, a Switch beside the title and description */
+/** `ToggleRow`: the one boolean row, a beUI Switch beside the title and description */
 export function ToggleRow({
   label,
   description,
@@ -110,28 +152,26 @@ export function ToggleRow({
   onChange: (on: boolean) => void;
   disabled?: boolean;
 }) {
-  const t = useTokens();
   return (
     <ListRow
       title={label}
       description={description}
       trailing={
         <Switch
-          value={checked}
+          checked={checked}
           disabled={disabled}
           accessibilityLabel={label}
-          onValueChange={(on) => {
+          onCheckedChange={(on) => {
             void Haptics.selectionAsync().catch(() => {});
             onChange(on);
           }}
-          trackColor={{ false: t.uiBgQuaternary, true: t.uiAccent }}
         />
       }
     />
   );
 }
 
-/** `SegmentedControl`: a tinted track with a raised active pill, for a short closed choice */
+/** `SegmentedControl`: beUI's segment tabs, for a short closed choice */
 export function SegmentedControl<T extends string>({
   options,
   value,
@@ -143,30 +183,28 @@ export function SegmentedControl<T extends string>({
   onChange: (id: T) => void;
   disabled?: boolean;
 }) {
-  const t = useTokens();
   return (
-    <View style={[styles.track, { backgroundColor: t.uiBgTertiary }, disabled && { opacity: 0.5 }]}>
-      {options.map((option) => {
-        const active = option.id === value;
-        return (
-          <Pressable
-            key={option.id}
-            accessibilityRole="button"
-            accessibilityState={{ selected: active, disabled }}
-            disabled={disabled}
-            onPress={() => {
-              if (active) return;
-              void Haptics.selectionAsync().catch(() => {});
-              onChange(option.id);
-            }}
-            style={[styles.segment, active && { backgroundColor: t.uiBgChrome }]}
-          >
-            <Text numberOfLines={1} style={{ color: active ? t.uiTextPrimary : t.uiTextTertiary, fontSize: 12, fontWeight: '500' }}>
+    <View style={[styles.segmentWrap, disabled && styles.disabled]}>
+      <Tabs
+        value={value}
+        onValueChange={(next) => {
+          const option = options.find((entry) => entry.id === next);
+          if (!option || option.id === value) return;
+          void Haptics.selectionAsync().catch(() => {});
+          onChange(option.id);
+        }}
+        variant="segment"
+        disableAnimation={disabled}
+        style={styles.tabs}
+      >
+        <TabsList>
+          {options.map((option) => (
+            <TabsTrigger key={option.id} value={option.id} disabled={disabled}>
               {option.label}
-            </Text>
-          </Pressable>
-        );
-      })}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
     </View>
   );
 }
@@ -177,14 +215,19 @@ export function DetailRow({ label, value, mono, onPress }: { label: string; valu
   const text = (
     <Text
       selectable={!onPress}
-      style={[styles.detailValue, { color: onPress ? t.uiAccent : t.uiTextPrimary, fontSize: mono ? 12 : t.type.base }, mono && { fontFamily: MONO }]}
+      style={[
+        styles.detailValue,
+        TYPE.label,
+        { color: onPress ? t.uiAccent : t.uiTextPrimary },
+        mono && { fontFamily: MONO, fontSize: 13, lineHeight: 18 },
+      ]}
     >
       {value}
     </Text>
   );
   return (
     <View style={styles.detail}>
-      <Text style={{ color: t.uiTextTertiary, fontSize: t.type.base }}>{label}</Text>
+      <Text style={[TYPE.label, { color: t.uiTextTertiary }]}>{label}</Text>
       {onPress ? (
         <Pressable onPress={onPress} accessibilityRole="link" hitSlop={8} style={styles.detailValue}>
           {text}
@@ -200,15 +243,15 @@ export function Pill({ children, tone = 'muted' }: { children: ReactNode; tone?:
   const t = useTokens();
   const color = tone === 'success' ? t.uiSuccess : tone === 'destructive' ? t.dtDestructive : t.uiTextSecondary;
   return (
-    <View style={[styles.pill, { backgroundColor: t.uiBgSecondary, borderRadius: t.radius.full }]}>
-      <Text style={{ color, fontSize: 11, fontWeight: '500' }}>{children}</Text>
+    <View style={[styles.pill, { backgroundColor: t.uiBgSecondary, borderRadius: ROUND.pill }]}>
+      <Text style={[TYPE.micro, { color }]}>{children}</Text>
     </View>
   );
 }
 
 export type ButtonVariant = 'default' | 'secondary' | 'ghost' | 'destructive';
 
-/** the desktop Button: 12 px label, 2.5 px radius, soft fill for secondary, text-only ghost */
+/** beUI's Button in the settings' four variants */
 export function ActionButton({
   label,
   onPress,
@@ -227,42 +270,41 @@ export function ActionButton({
   style?: StyleProp<ViewStyle>;
 }) {
   const t = useTokens();
-  const fill =
-    variant === 'default' ? t.dtPrimarySolid : variant === 'secondary' ? t.uiBgQuaternary : variant === 'destructive' ? t.dtDestructive : 'transparent';
-  const color =
-    variant === 'default' ? t.dtPrimarySolidForeground : variant === 'destructive' ? '#ffffff' : variant === 'secondary' ? t.uiTextPrimary : t.uiTextSecondary;
+  const beuiVariant = variant === 'secondary' ? 'secondary' : variant === 'ghost' ? 'ghost' : 'primary';
+  const fill: StyleProp<ViewStyle> = variant === 'destructive' ? [{ backgroundColor: t.dtDestructive }, style] : style;
+  const startIcon = icon
+    ? (props: { size: number; color: ColorValue | undefined }) => (
+        <Codicon name={icon} size={props.size} color={typeof props.color === 'string' ? props.color : t.uiTextPrimary} />
+      )
+    : undefined;
+  if (busy) {
+    return (
+      <StatefulButton variant={beuiVariant} size="md" state="loading" loadingText={label} disabled={disabled} onPress={onPress} style={fill}>
+        {label}
+      </StatefulButton>
+    );
+  }
   return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled || busy}
-      accessibilityRole="button"
-      accessibilityState={{ disabled: disabled || busy, busy }}
-      style={({ pressed }) => [
-        styles.button,
-        { backgroundColor: fill, borderRadius: 2.5 },
-        pressed && { opacity: 0.8 },
-        (disabled || busy) && { opacity: 0.5 },
-        style,
-      ]}
-    >
-      {busy ? <GlyphSpinner size={14} color={color} /> : icon ? <Codicon name={icon} size={14} color={color} /> : null}
-      <Text style={{ color, fontSize: 12, lineHeight: 16, fontWeight: '500' }}>{label}</Text>
-    </Pressable>
+    <Button variant={beuiVariant} size="md" disabled={disabled} onPress={onPress} style={fill} startIcon={startIcon}>
+      {label}
+    </Button>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  section: { marginBottom: 24 },
-  heading: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 8, marginBottom: 10 },
-  aside: { marginLeft: 'auto', minWidth: 0, flexDirection: 'row', alignItems: 'center' },
-  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, gap: 12 },
+  section: { marginBottom: SPACE.xxl },
+  headerTrailing: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
+  cardText: { paddingHorizontal: SPACE.lg },
+  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: ROW_MIN_HEIGHT, paddingHorizontal: SPACE.lg, paddingVertical: SPACE.md },
+  rowIcon: { width: 26, alignItems: 'center' },
   rowText: { flex: 1, minWidth: 0 },
-  action: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 10 },
-  detail: { flexDirection: 'row', justifyContent: 'space-between', gap: 16, paddingVertical: 6 },
+  trailing: { flexShrink: 0 },
+  action: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SPACE.sm, marginTop: SPACE.sm },
+  detail: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACE.lg, minHeight: 48, paddingHorizontal: SPACE.lg, paddingVertical: SPACE.sm },
   detailValue: { flex: 1, textAlign: 'right' },
-  pill: { paddingHorizontal: 8, paddingVertical: 2 },
-  track: { flexDirection: 'row', alignSelf: 'flex-start', padding: 2, gap: 2, borderRadius: 5 },
-  segment: { minHeight: 36, minWidth: 64, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', borderRadius: 3 },
-  button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 14, minHeight: 40 },
+  pill: { paddingHorizontal: SPACE.sm, paddingVertical: 2 },
+  segmentWrap: { alignSelf: 'flex-start', maxWidth: '100%' },
+  tabs: { maxWidth: '100%' },
+  disabled: { opacity: 0.5 },
 });

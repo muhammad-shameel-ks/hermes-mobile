@@ -6,7 +6,7 @@
  */
 
 import * as Crypto from 'expo-crypto';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Activity, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, AppState, StyleSheet, Text, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, { FadeInUp, FadeOutUp, useSharedValue } from 'react-native-reanimated';
@@ -41,6 +41,8 @@ import { useSeedActiveProfile } from '../settings/useSeedActiveProfile.ts';
 import { ActionSheet, type SheetAction } from '../ui/Sheet.tsx';
 import { useTokens } from '../ui/tokens.ts';
 import { OverlayProvider } from './overlay.tsx';
+import { ShellTabs } from './ShellTabs.tsx';
+import { TabBar, type ShellTab } from './TabBar.tsx';
 
 type Props = {
   connection: SavedConnection;
@@ -70,7 +72,8 @@ export default function SignedInApp(props: Props) {
   const { visibleBots, hiddenBots, profile, link, notice, openBot: openBotName } = useChatSelector(controller, shellSlice, shallowEqual);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const drawerProgress = useSharedValue(0);
-  const [tab, setTab] = useState<DrawerTab>('sessions');
+  const [drawerTab, setDrawerTab] = useState<DrawerTab>('sessions');
+  const [shellTab, setShellTab] = useState<ShellTab>('chats');
   const [actionsFor, setActionsFor] = useState<Bot | null>(null);
   const [profileSheet, setProfileSheet] = useState(false);
   const sessionActions = useSessionActions(controller);
@@ -224,14 +227,14 @@ export default function SignedInApp(props: Props) {
     <SettingsProvider value={settingsHost}>
     <OverlayProvider above={<AttentionHost center={attention} controller={controller} onNavigate={closeDrawer} />}>
       <CardEnvBridge controller={controller} />
-      <View style={[styles.root, { backgroundColor: t.uiChatSurfaceBackground, paddingTop: insets.top }]}>
+      <View style={styles.root}>
+        <Activity mode={shellTab === 'chats' ? 'visible' : 'hidden'}>
+        <View style={[styles.root, { backgroundColor: t.uiChatSurfaceBackground, paddingTop: insets.top }]}>
         <GestureDetector gesture={openDrawerGesture}>
           <View style={styles.root}>
             <ChatScreen controller={controller} bot={openBot} profileLabel={profileLabel} onOpenDrawer={openDrawer} onProfile={openProfileSheet} />
           </View>
         </GestureDetector>
-
-        {notice ? <Notice key={notice.at} text={notice.text} top={insets.top + 56} onDone={controller.clearNotice} /> : null}
 
         <Drawer
           open={drawerOpen}
@@ -242,8 +245,8 @@ export default function SignedInApp(props: Props) {
           connectionUrl={props.connection.baseUrl}
           list={sessionsList}
           profileLabel={profileLabel}
-          tab={tab}
-          onTab={setTab}
+          tab={drawerTab}
+          onTab={setDrawerTab}
           onNewSession={drawerActions.newSession}
           onOpenSession={drawerActions.openSession}
           onSessionActions={drawerActions.sessionActions}
@@ -257,6 +260,10 @@ export default function SignedInApp(props: Props) {
           onRetryRoster={drawerActions.retryRoster}
           onRefreshRoster={drawerActions.refreshRoster}
           onProfileChip={openProfileSheet}
+          onSettings={() => {
+            closeDrawer();
+            setShellTab('settings');
+          }}
           loadImage={controller.avatarDataFn}
         />
 
@@ -287,6 +294,13 @@ export default function SignedInApp(props: Props) {
         {groupActions.element}
         {sessionActions.element}
         {sectionActions.element}
+        </View>
+        </Activity>
+
+        {shellTab === 'chats' ? null : <ShellTabs tab={shellTab} onClose={() => setShellTab('chats')} />}
+
+        {notice ? <Notice key={notice.at} text={notice.text} top={insets.top + 56} onDone={controller.clearNotice} /> : null}
+        <TabBar tab={shellTab} onTab={setShellTab} />
       </View>
     </OverlayProvider>
     </SettingsProvider>

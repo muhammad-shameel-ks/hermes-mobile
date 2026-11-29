@@ -8,23 +8,28 @@
  */
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { OverlayScreen } from '../app/overlay.tsx';
+import { Alert as BeuiAlert, AlertContent, AlertDescription, AlertIcon, AlertTitle } from '../components/alert/index.ts';
+import { Card } from '../components/card/index.ts';
+import { Input } from '../components/input/index.ts';
+import { Switch } from '../components/switch/index.ts';
 import { gateway } from '../files/gateway.ts';
 import { errorMessage } from '../files/rest.ts';
 import { ActionButton, SegmentedControl } from '../settings/primitives.tsx';
 import { Codicon } from '../ui/Codicon.tsx';
 import { outcome, tick } from '../ui/haptics.ts';
 import { KeyboardPaddedView } from '../ui/KeyboardPaddedView.tsx';
+import { PAGE_INSET, ROUND, SPACE, TOUCH, TYPE } from '../ui/native.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 import { MONO, useTokens } from '../ui/tokens.ts';
 import { compactNumber, splitSkills } from './model.ts';
 import { createKanbanRest } from './rest.ts';
 import { COMPLEXITY_TEXT, K, laneLabel } from './text.ts';
 import type { BoardsResponse, KanbanProfile, TaskEstimate } from './types.ts';
-import { Avatar, FieldLabel, ProfileSheet, type ProfileChoice } from './ui.tsx';
+import { Avatar, ProfileSheet, type ProfileChoice } from './ui.tsx';
 import { bumpKanbanVersion } from './version.ts';
 
 const WORKSPACE_KINDS = ['scratch', 'worktree', 'dir'] as const;
@@ -44,9 +49,9 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   const t = useTokens();
   return (
     <View style={styles.field}>
-      <FieldLabel>{label}</FieldLabel>
+      <Text style={[TYPE.micro, styles.fieldLabel, { color: t.uiTextQuaternary }]}>{label}</Text>
       {children}
-      {hint ? <Text style={{ color: t.uiTextQuaternary, fontSize: 11, lineHeight: 15 }}>{hint}</Text> : null}
+      {hint ? <Text style={[TYPE.micro, { color: t.uiTextQuaternary }]}>{hint}</Text> : null}
     </View>
   );
 }
@@ -143,33 +148,39 @@ export default function NewTaskScreen({ board, lane, parents, onClose }: NewTask
     }
   };
 
-  const input = [styles.input, { color: t.uiTextPrimary, backgroundColor: t.uiBgTertiary, borderRadius: t.radius['2xl'] }];
   const picker = (label: string, lead: ReactNode, onPress: () => void) => (
-    <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => [...input, styles.picker, pressed && { opacity: 0.7 }]}>
-      {lead}
-      <Text numberOfLines={1} style={{ flex: 1, color: t.uiTextPrimary, fontSize: 15 }}>
-        {label}
-      </Text>
-      <Codicon name="chevron-down" size={12} color={t.uiTextTertiary} />
-    </Pressable>
+    <Card
+      variant="muted"
+      size="compact"
+      className="gap-0 py-0"
+      onPress={onPress}
+      accessibilityRole="button"
+      style={styles.pickerCard}
+    >
+      <View style={styles.pickerRow}>
+        {lead}
+        <Text numberOfLines={1} style={[TYPE.row, styles.pickerLabel, { color: t.uiTextPrimary }]}>
+          {label}
+        </Text>
+        <Codicon name="chevron-down" size={12} color={t.uiTextTertiary} />
+      </View>
+    </Card>
   );
 
   const assigneeLeading: ProfileChoice[] = [{ key: 'default', label: K.defaultOption(resolvedDefault), profile: resolvedDefault }];
   const assigneeTrailing: ProfileChoice[] = [{ key: 'parked', label: K.parkedOption, profile: null }];
 
   return (
-    <OverlayScreen title={K.newTaskIn(laneLabel(lane))} onBack={onClose}>
+    <OverlayScreen title={K.newTaskIn(laneLabel(lane))} onBack={onClose} largeTitle>
       <KeyboardPaddedView style={styles.flex}>
         <ScrollView style={styles.flex} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <TextInput
+          <Input
             autoFocus
             value={title}
             onChangeText={setTitle}
             placeholder={isTriage ? K.titlePlaceholderTriage : K.titlePlaceholder}
-            placeholderTextColor={t.uiTextQuaternary}
             returnKeyType="next"
             accessibilityLabel={K.titlePlaceholder}
-            style={[...input, styles.title]}
           />
           <TextInput
             value={body}
@@ -179,13 +190,13 @@ export default function NewTaskScreen({ board, lane, parents, onClose }: NewTask
             multiline
             textAlignVertical="top"
             accessibilityLabel={K.descPlaceholder}
-            style={[...input, styles.body]}
+            style={[styles.body, { color: t.uiTextPrimary, backgroundColor: t.uiBgEditor, borderColor: t.uiStrokeSecondary }]}
           />
 
           <Field label={K.assignee}>{picker(assigneeLabel, assigneeFace ? <Avatar name={assigneeFace} size={20} /> : <Codicon name="circle-slash" size={14} color={t.uiTextTertiary} />, () => setSheet('assignee'))}</Field>
 
           <Field label={K.priority}>
-            <TextInput value={priority} onChangeText={setPriority} keyboardType="number-pad" accessibilityLabel={K.priority} style={input} />
+            <Input value={priority} onChangeText={setPriority} keyboardType="number-pad" accessibilityLabel={K.priority} />
           </Field>
 
           <Field label={K.workspace} hint={workspaceKind === boardKind ? `${workspaceKind}${K.boardDefaultSuffix}` : undefined}>
@@ -193,29 +204,26 @@ export default function NewTaskScreen({ board, lane, parents, onClose }: NewTask
           </Field>
           {workspaceKind !== 'scratch' ? (
             <Field label={K.workspaceOverride} hint={boardDir ? K.workspaceInheritDir(boardDir) : K.workspaceInheritGeneric}>
-              <TextInput
+              <Input
                 value={path}
                 onChangeText={setPath}
                 placeholder={boardDir || K.workspaceInherit}
-                placeholderTextColor={t.uiTextQuaternary}
                 autoCapitalize="none"
                 autoCorrect={false}
                 accessibilityLabel={K.workspaceOverride}
-                style={[...input, { fontFamily: MONO, fontSize: 13 }]}
+                style={styles.mono}
               />
             </Field>
           ) : null}
 
           <Field label={K.skills}>
-            <TextInput
+            <Input
               value={skills}
               onChangeText={setSkills}
               placeholder={K.skillsPlaceholder}
-              placeholderTextColor={t.uiTextQuaternary}
               autoCapitalize="none"
               autoCorrect={false}
               accessibilityLabel={K.skills}
-              style={input}
             />
           </Field>
 
@@ -223,31 +231,30 @@ export default function NewTaskScreen({ board, lane, parents, onClose }: NewTask
 
           <View style={styles.toggle}>
             <View style={styles.flex}>
-              <Text style={{ color: t.uiTextPrimary, fontSize: 15 }}>{K.goalMode}</Text>
-              <Text style={{ color: t.uiTextQuaternary, fontSize: 11.5, marginTop: 2 }}>{K.goalModeHint}</Text>
+              <Text style={[TYPE.row, { color: t.uiTextPrimary }]}>{K.goalMode}</Text>
+              <Text style={[TYPE.micro, { color: t.uiTextQuaternary, marginTop: 2 }]}>{K.goalModeHint}</Text>
             </View>
             <Switch
-              value={goalMode}
+              checked={goalMode}
               accessibilityLabel={K.goalMode}
-              onValueChange={(on) => {
+              onCheckedChange={(on) => {
                 tick();
                 setGoalMode(on);
               }}
-              trackColor={{ false: t.uiBgQuaternary, true: t.uiAccent }}
             />
           </View>
 
           <View style={styles.estimate}>
             {estimate?.ok ? (
               <View style={styles.flex}>
-                <Text style={{ color: t.uiTextSecondary, fontSize: 13, fontWeight: '500', fontVariant: ['tabular-nums'] }}>
+                <Text style={[TYPE.caption, { color: t.uiTextSecondary, fontVariant: ['tabular-nums'] }]}>
                   ~{compactNumber(estimate.est_tokens)} {K.tokUnit}
                   {estimate.complexity ? ` · ${COMPLEXITY_TEXT[estimate.complexity] ?? estimate.complexity}` : ''}
                 </Text>
-                {estimate.rationale ? <Text style={{ color: t.uiTextQuaternary, fontSize: 11.5, lineHeight: 16, marginTop: 2 }}>{estimate.rationale}</Text> : null}
+                {estimate.rationale ? <Text style={[TYPE.micro, { color: t.uiTextQuaternary, marginTop: 2 }]}>{estimate.rationale}</Text> : null}
               </View>
             ) : (
-              <Text style={[styles.flex, { color: t.uiTextQuaternary, fontSize: 11.5, lineHeight: 16 }]}>{K.makesModelCall}</Text>
+              <Text style={[styles.flex, TYPE.micro, { color: t.uiTextQuaternary }]}>{K.makesModelCall}</Text>
             )}
             <ActionButton
               label={estimating ? K.estimating : estimate?.ok ? K.reEstimate : K.estimate}
@@ -259,7 +266,15 @@ export default function NewTaskScreen({ board, lane, parents, onClose }: NewTask
             />
           </View>
 
-          {error ? <Text style={{ color: t.dtDestructive, fontSize: 13 }}>{error}</Text> : null}
+          {error ? (
+            <BeuiAlert variant="destructive" accessibilityRole="alert">
+              <AlertIcon />
+              <AlertContent>
+                <AlertTitle>{K.createTask}</AlertTitle>
+                <AlertDescription>{error}</AlertDescription>
+              </AlertContent>
+            </BeuiAlert>
+          ) : null}
         </ScrollView>
         <View style={[styles.footer, { borderTopColor: t.uiStrokeQuaternary, paddingBottom: Math.max(insets.bottom, 10) }]}>
           <ActionButton label={K.cancel} variant="ghost" onPress={onClose} />
@@ -278,7 +293,7 @@ export default function NewTaskScreen({ board, lane, parents, onClose }: NewTask
         onClose={() => setSheet(null)}
       />
       <Sheet visible={sheet === 'parent'} onClose={() => setSheet(null)}>
-        <Text style={[styles.sheetTitle, { color: t.uiTextPrimary }]}>{K.parent}</Text>
+        <Text style={[TYPE.section, styles.sheetTitle, { color: t.uiTextPrimary }]}>{K.parent}</Text>
         <ScrollView style={styles.sheetList}>
           {[{ id: '', title: K.noParent }, ...parents].map((option) => (
             <Pressable
@@ -291,7 +306,7 @@ export default function NewTaskScreen({ board, lane, parents, onClose }: NewTask
               accessibilityRole="button"
               style={({ pressed }) => [styles.sheetRow, pressed && { backgroundColor: t.uiRowActiveBackground }]}
             >
-              <Text numberOfLines={2} style={{ flex: 1, color: t.uiTextPrimary, fontSize: 15 }}>
+              <Text numberOfLines={2} style={[TYPE.row, { flex: 1, color: t.uiTextPrimary }]}>
                 {option.title || option.id}
               </Text>
               {option.id === parent ? <Codicon name="check" size={14} color={t.uiTextSecondary} /> : null}
@@ -305,16 +320,25 @@ export default function NewTaskScreen({ board, lane, parents, onClose }: NewTask
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  content: { padding: 16, gap: 16, paddingBottom: 32 },
-  input: { fontSize: 15, paddingHorizontal: 12, paddingVertical: 10 },
-  title: { fontSize: 16, fontWeight: '500' },
-  body: { minHeight: 96 },
-  field: { gap: 6 },
-  picker: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
-  toggle: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  estimate: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  footer: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, paddingHorizontal: 16, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
-  sheetTitle: { fontSize: 15, fontWeight: '600', paddingHorizontal: 20, paddingTop: 4, paddingBottom: 8 },
+  content: { padding: PAGE_INSET, gap: SPACE.lg, paddingBottom: SPACE.xxxl },
+  body: {
+    minHeight: 96,
+    ...TYPE.body,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: ROUND.control,
+  },
+  mono: { fontFamily: MONO, fontSize: 13 },
+  field: { gap: SPACE.sm },
+  fieldLabel: { letterSpacing: 1.1, textTransform: 'uppercase' },
+  pickerCard: { minHeight: TOUCH },
+  pickerRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: TOUCH, paddingHorizontal: SPACE.md },
+  pickerLabel: { flex: 1, minWidth: 0 },
+  toggle: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md },
+  estimate: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md },
+  footer: { flexDirection: 'row', justifyContent: 'flex-end', gap: SPACE.sm, paddingHorizontal: PAGE_INSET, paddingTop: SPACE.sm, borderTopWidth: StyleSheet.hairlineWidth },
+  sheetTitle: { paddingHorizontal: PAGE_INSET, paddingTop: SPACE.xs, paddingBottom: SPACE.sm },
   sheetList: { maxHeight: 460 },
-  sheetRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50, paddingHorizontal: 20, paddingVertical: 8 },
+  sheetRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: TOUCH, paddingHorizontal: PAGE_INSET, paddingVertical: SPACE.sm },
 });

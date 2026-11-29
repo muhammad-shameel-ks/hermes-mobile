@@ -8,26 +8,20 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  LayoutAnimation,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-  type TextStyle,
-} from 'react-native';
+import { KeyboardAvoidingView, LayoutAnimation, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { Alert, AlertContent, AlertDescription, AlertIcon, AlertTitle } from '../components/alert/index.ts';
+import { Button, StatefulButton } from '../components/button/index.ts';
+import { Input } from '../components/input/index.ts';
+import { Loader } from '../components/loader/index.ts';
 import { signIn, type SignInFailure } from '../auth/native-flow.ts';
 import { createConnectionId, saveConnection, saveCredentials, type SavedConnection } from '../auth/store.ts';
 import type { Credentials } from '../auth/tokens.ts';
 import type { GatewayAddress } from '../gateway/address.ts';
 import { createAutoProbe, type AutoProbe, type AutoProbeState } from '../gateway/auto-probe.ts';
 import { probeGateway, type GatewayProbe, type GatewayStatus } from '../gateway/status.ts';
-import { GlyphSpinner } from '../ui/loaders/GlyphSpinner.tsx';
+import { RowDivider, SectionCard } from '../ui/beui/primitives.tsx';
+import { PAGE_INSET, SPACE, TYPE } from '../ui/native.ts';
 import { MONO, useTokens, type Tokens } from '../ui/tokens.ts';
 
 type Problem = { title: string; detail?: string; hint?: string; retryable: boolean };
@@ -113,7 +107,6 @@ export default function ConnectScreen({ initialAddress, notice, existing, onSign
   const styles = useStyles();
   const [address, setAddress] = useState(initialAddress);
   const [view, setView] = useState<FieldState>({ kind: 'empty' });
-  const [focused, setFocused] = useState(false);
   const [signing, setSigning] = useState(false);
   const [signError, setSignError] = useState<{ title: string; detail: string } | null>(null);
   const autoRef = useRef<AutoProbe | null>(null);
@@ -191,57 +184,46 @@ export default function ConnectScreen({ initialAddress, notice, existing, onSign
       >
         <View style={styles.content}>
           <View style={styles.header}>
-            <Text style={styles.wordmark} accessibilityRole="header">
+            <Text style={[TYPE.display, { color: t.uiTextPrimary }]} accessibilityRole="header">
               Hermes
             </Text>
-            <Text style={styles.subtitle}>Connect to your gateway to sign in.</Text>
+            <Text style={[TYPE.caption, { color: t.uiTextTertiary }]}>Connect to your gateway to sign in.</Text>
           </View>
 
           {notice ? (
-            <View style={styles.notice}>
-              <Text style={styles.noticeText}>{notice}</Text>
-            </View>
+            <Alert variant="info" open>
+              <AlertIcon />
+              <AlertContent>
+                <AlertDescription>{notice}</AlertDescription>
+              </AlertContent>
+            </Alert>
           ) : null}
 
-          <View style={styles.field}>
-            <Text style={styles.label} nativeID="gateway-address-label">
-              Gateway address
-            </Text>
-            <View
-              style={[
-                styles.inputShell,
-                focused && styles.inputFocused,
-                tone === 'good' && styles.inputGood,
-                tone === 'bad' && styles.inputBad,
-                signing && styles.disabled,
-              ]}
-            >
-              <TextInput
-                style={styles.input}
-                value={address}
-                onChangeText={onChangeText}
-                onFocus={() => setFocused(true)}
-                onBlur={() => setFocused(false)}
-                editable={!signing}
-                placeholder="192.168.1.20:9119"
-                placeholderTextColor={t.uiTextQuaternary}
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="off"
-                spellCheck={false}
-                keyboardType="url"
-                textContentType="URL"
-                returnKeyType={view.kind === 'ready' ? 'go' : 'done'}
-                onSubmitEditing={onSubmit}
-                selectionColor={t.uiAccent}
-                accessibilityLabel="Gateway address"
-                accessibilityLabelledBy="gateway-address-label"
-              />
-              <FieldIndicator view={view} />
-            </View>
+          <Input
+            label="Gateway address"
+            value={address}
+            onChangeText={onChangeText}
+            disabled={signing}
+            placeholder="192.168.1.20:9119"
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="off"
+            spellCheck={false}
+            keyboardType="url"
+            textContentType="URL"
+            returnKeyType={view.kind === 'ready' ? 'go' : 'done'}
+            onSubmitEditing={onSubmit}
+            error={tone === 'bad'}
+            success={view.kind === 'ready'}
+            rightIcon={
+              view.kind === 'checking' ? (
+                <Loader variant="spinner" size={16} color={t.uiTextTertiary} label="Checking gateway" />
+              ) : undefined
+            }
+            accessibilityLabel="Gateway address"
+          />
 
-            <StatusLine view={view} />
-          </View>
+          <StatusLine view={view} />
 
           {view.kind === 'ready' ? <ReadyCard address={view.address} status={view.status} /> : null}
 
@@ -251,44 +233,38 @@ export default function ConnectScreen({ initialAddress, notice, existing, onSign
 
           {view.kind === 'ready' ? (
             <View style={styles.actions}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ disabled: signing, busy: signing }}
-                accessibilityHint="Opens the browser to finish signing in"
-                onPress={() => void signInToGateway()}
+              <StatefulButton
+                size="lg"
+                style={{ alignSelf: 'stretch' }}
+                state={signing ? 'loading' : 'idle'}
+                loadingText="Waiting for the browser…"
                 disabled={signing}
-                style={({ pressed }) => [styles.primary, signing && styles.primaryBusy, pressed && styles.pressed]}
+                onPress={() => void signInToGateway()}
+                accessibilityHint="Opens the browser to finish signing in"
               >
-                {signing ? (
-                  <View style={styles.inline}>
-                    <GlyphSpinner size={14} color={t.dtPrimarySolidForeground} label="Signing in" />
-                    <Text style={styles.primaryText}>Waiting for the browser…</Text>
-                  </View>
-                ) : (
-                  <Text style={styles.primaryText}>Sign in</Text>
-                )}
-              </Pressable>
+                Sign in
+              </StatefulButton>
 
               {signing ? (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => abortRef.current?.abort()}
-                  hitSlop={8}
-                  style={({ pressed }) => [styles.textButton, pressed && styles.pressed]}
-                >
-                  <Text style={styles.textButtonText}>Cancel</Text>
-                </Pressable>
+                <Button variant="ghost" size="md" style={{ alignSelf: 'center' }} onPress={() => abortRef.current?.abort()}>
+                  Cancel
+                </Button>
               ) : (
-                <Text style={styles.caption}>Your browser opens to finish signing in, then returns here.</Text>
+                <Text style={[TYPE.caption, { color: t.uiTextTertiary, textAlign: 'center' }]}>
+                  Your browser opens to finish signing in, then returns here.
+                </Text>
               )}
             </View>
           ) : null}
 
           {signError ? (
-            <View style={[styles.card, styles.problemCard]} accessibilityRole="alert">
-              <Text style={styles.problemTitle}>{signError.title}</Text>
-              {signError.detail ? <Text style={styles.detail}>{signError.detail}</Text> : null}
-            </View>
+            <Alert variant="destructive" open>
+              <AlertIcon />
+              <AlertContent>
+                <AlertTitle>{signError.title}</AlertTitle>
+                {signError.detail ? <AlertDescription>{signError.detail}</AlertDescription> : null}
+              </AlertContent>
+            </Alert>
           ) : null}
         </View>
       </ScrollView>
@@ -296,36 +272,10 @@ export default function ConnectScreen({ initialAddress, notice, existing, onSign
   );
 }
 
-function FieldIndicator({ view }: { view: FieldState }) {
-  const styles = useStyles();
-  if (view.kind === 'checking') {
-    return (
-      <View style={styles.indicator} accessibilityLabel="Checking gateway">
-        <GlyphSpinner size={14} label="Checking gateway" />
-      </View>
-    );
-  }
-  if (view.kind === 'ready') {
-    return (
-      <View style={[styles.indicator, styles.badge, styles.badgeGood]} accessibilityLabel="Gateway found">
-        <Text style={[styles.badgeGlyph, styles.badgeGlyphGood]}>✓</Text>
-      </View>
-    );
-  }
-  if (view.kind === 'invalid' || view.kind === 'problem') {
-    return (
-      <View style={[styles.indicator, styles.badge, styles.badgeBad]} accessibilityLabel="Problem with this address">
-        <Text style={[styles.badgeGlyph, styles.badgeGlyphBad]}>!</Text>
-      </View>
-    );
-  }
-  return null;
-}
-
 function StatusLine({ view }: { view: FieldState }) {
-  const styles = useStyles();
+  const t = useTokens();
   let text: string;
-  let style: TextStyle = styles.statusMuted;
+  let color = t.uiTextTertiary;
   switch (view.kind) {
     case 'empty':
     case 'waiting':
@@ -336,65 +286,79 @@ function StatusLine({ view }: { view: FieldState }) {
       break;
     case 'ready':
       text = 'Gateway found. You can sign in.';
-      style = styles.statusGood;
+      color = t.uiSuccess;
       break;
     case 'invalid':
       text = view.reason;
-      style = styles.statusBad;
+      color = t.dtDestructive;
       break;
     case 'problem':
       text = `Checked ${view.address.baseUrl}`;
+      color = t.dtDestructive;
       break;
   }
   return (
-    <Text style={[styles.status, style]} accessibilityLiveRegion="polite" numberOfLines={2}>
+    <Text style={[TYPE.caption, { color, minHeight: 34, paddingHorizontal: SPACE.xs }]} accessibilityLiveRegion="polite" numberOfLines={2}>
       {text}
     </Text>
   );
 }
 
 function ReadyCard({ address, status }: { address: GatewayAddress; status: GatewayStatus }) {
-  const styles = useStyles();
   return (
-    <View style={styles.card}>
+    <SectionCard>
       <Row label="endpoint" value={address.baseUrl} />
+      <RowDivider inset={SPACE.lg} />
       <Row label="version" value={status.version ?? 'unknown'} />
-      {status.authProviders.length > 0 ? <Row label="provider" value={status.authProviders.join(', ')} /> : null}
-    </View>
+      {status.authProviders.length > 0 ? (
+        <>
+          <RowDivider inset={SPACE.lg} />
+          <Row label="provider" value={status.authProviders.join(', ')} />
+        </>
+      ) : null}
+    </SectionCard>
   );
 }
 
 function ProblemCard({ problem, onRetry }: { problem: Problem; onRetry: () => void }) {
-  const styles = useStyles();
   return (
-    <View style={[styles.card, styles.problemCard]} accessibilityRole="alert">
-      <Text style={styles.problemTitle}>{problem.title}</Text>
-      {problem.detail ? (
-        <Text style={styles.detail} numberOfLines={3}>
-          {problem.detail}
-        </Text>
-      ) : null}
-      {problem.hint ? <Text style={styles.hint}>{problem.hint}</Text> : null}
-      {problem.retryable ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={onRetry}
-          hitSlop={8}
-          style={({ pressed }) => [styles.retry, pressed && styles.pressed]}
-        >
-          <Text style={styles.retryText}>Try again</Text>
-        </Pressable>
-      ) : null}
-    </View>
+    <Alert variant="destructive" open>
+      <AlertIcon />
+      <AlertContent>
+        <AlertTitle>{problem.title}</AlertTitle>
+        {problem.detail ? (
+          <AlertDescription numberOfLines={3}>
+            {problem.detail}
+          </AlertDescription>
+        ) : null}
+        {problem.hint ? <AlertDescription>{problem.hint}</AlertDescription> : null}
+        {problem.retryable ? (
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm, paddingTop: SPACE.sm }}>
+            <Button variant="secondary" size="sm" onPress={onRetry}>
+              Try again
+            </Button>
+          </View>
+        ) : null}
+      </AlertContent>
+    </Alert>
   );
 }
 
 function Row({ label, value }: { label: string; value: string }) {
-  const styles = useStyles();
+  const t = useTokens();
   return (
-    <View style={styles.row}>
-      <Text style={styles.rowLabel}>{label}</Text>
-      <Text style={styles.rowValue} selectable>
+    <View
+      style={{
+        flexDirection: 'row',
+        alignItems: 'baseline',
+        gap: SPACE.sm,
+        minHeight: 44,
+        paddingHorizontal: SPACE.lg,
+        paddingVertical: SPACE.sm,
+      }}
+    >
+      <Text style={[TYPE.micro, { color: t.uiTextTertiary, fontFamily: MONO }]}>{label}</Text>
+      <Text style={[TYPE.caption, { color: t.uiTextPrimary, fontFamily: MONO, flexShrink: 1 }]} selectable>
         {value}
       </Text>
     </View>
@@ -404,93 +368,10 @@ function Row({ label, value }: { label: string; value: string }) {
 const makeStyles = (t: Tokens) =>
   StyleSheet.create({
     root: { flex: 1, backgroundColor: t.uiBgChrome },
-    scroll: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 48 },
-    content: { gap: 16, maxWidth: 480, width: '100%', alignSelf: 'center' },
-    header: { gap: 6, marginBottom: 8 },
-    wordmark: { color: t.uiTextPrimary, fontSize: 32, fontWeight: '700' },
-    subtitle: { color: t.uiTextTertiary, fontSize: 14, lineHeight: 20 },
-    notice: {
-      borderLeftWidth: 2,
-      borderLeftColor: t.uiTextTertiary,
-      paddingLeft: 12,
-      paddingVertical: 4,
-    },
-    noticeText: { color: t.uiTextPrimary, fontSize: 13, lineHeight: 18 },
-    field: { gap: 8 },
-    label: { color: t.uiTextTertiary, fontSize: 12, letterSpacing: 0.3 },
-    inputShell: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: t.uiStrokeSecondary,
-      borderRadius: t.radius['3xl'],
-      backgroundColor: t.uiBgEditor,
-      minHeight: 50,
-      paddingRight: 12,
-    },
-    inputFocused: { borderColor: t.uiComposerRing },
-    inputGood: { borderColor: t.uiSuccess },
-    inputBad: { borderColor: t.dtDestructive },
-    input: {
-      flex: 1,
-      paddingHorizontal: 14,
-      paddingVertical: 12,
-      color: t.uiTextPrimary,
-     
-      fontSize: 16,
-    },
-    indicator: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center' },
-    badge: { borderRadius: 11, borderWidth: 1 },
-    badgeGood: { borderColor: t.uiSuccess },
-    badgeBad: { borderColor: t.dtDestructive },
-    badgeGlyph: { fontSize: 12, fontWeight: '700', lineHeight: 14 },
-    badgeGlyphGood: { color: t.uiSuccess },
-    badgeGlyphBad: { color: t.dtDestructive },
-    status: { fontSize: 12, lineHeight: 17, minHeight: 34 },
-    statusMuted: { color: t.uiTextTertiary },
-    statusGood: { color: t.uiSuccess },
-    statusBad: { color: t.dtDestructive },
-    card: {
-      backgroundColor: t.uiBgEditor,
-      borderColor: t.uiStrokeSecondary,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderRadius: t.radius['3xl'],
-      padding: 14,
-      gap: 8,
-    },
-    problemCard: { borderColor: t.dtDestructive },
-    problemTitle: { color: t.dtDestructive, fontSize: 14, fontWeight: '700', lineHeight: 19 },
-    detail: { color: t.uiTextPrimary, fontSize: 12, lineHeight: 17 },
-    hint: { color: t.uiTextTertiary, fontSize: 12, lineHeight: 17 },
-    retry: {
-      alignSelf: 'flex-start',
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: t.uiStrokeSecondary,
-      borderRadius: t.radius.xl,
-      paddingHorizontal: 14,
-      paddingVertical: 8,
-      marginTop: 4,
-    },
-    retryText: { color: t.uiTextPrimary, fontSize: 13 },
-    actions: { gap: 12, marginTop: 4 },
-    primary: {
-      backgroundColor: t.dtPrimarySolid,
-      borderRadius: t.radius['3xl'],
-      minHeight: 50,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    primaryBusy: { opacity: 0.6 },
-    primaryText: { color: t.dtPrimarySolidForeground, fontSize: 16, fontWeight: '700' },
-    textButton: { alignSelf: 'center', paddingVertical: 6, paddingHorizontal: 12 },
-    textButtonText: { color: t.uiTextPrimary, fontSize: 14 },
-    caption: { color: t.uiTextTertiary, fontSize: 12, textAlign: 'center', lineHeight: 17 },
-    disabled: { opacity: 0.5 },
-    pressed: { opacity: 0.7 },
-    inline: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    row: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
-    rowLabel: { color: t.uiTextTertiary, fontSize: 12, fontFamily: MONO, minWidth: 76 },
-    rowValue: { color: t.uiTextPrimary, fontSize: 12, fontFamily: MONO, flexShrink: 1 },
+    scroll: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: PAGE_INSET, paddingVertical: SPACE.xxxl },
+    content: { gap: SPACE.lg, maxWidth: 480, width: '100%', alignSelf: 'center' },
+    header: { gap: SPACE.xs, marginBottom: SPACE.xs },
+    actions: { gap: SPACE.md, marginTop: SPACE.xs },
   });
 
 function useStyles() {

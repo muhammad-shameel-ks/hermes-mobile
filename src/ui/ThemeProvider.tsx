@@ -8,8 +8,8 @@
  * Appearance section.
  */
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Appearance, useColorScheme, useWindowDimensions } from 'react-native';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useColorScheme, useWindowDimensions } from 'react-native';
 import { File, Paths } from 'expo-file-system';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
@@ -17,6 +17,7 @@ import { SafeAreaView, type SafeAreaViewProps } from 'react-native-safe-area-con
 
 import type { TranslucencyBook } from '../../vendor/hermes-shared/src/translucency.ts';
 import { DEFAULT_PREFS, normalizeChatTextScale, parsePrefs, type AppearancePrefs, type ChatTextScale } from './appearance.ts';
+import { pushBeuiTheme } from './beui/theme.ts';
 import { normalizeHex } from './color.ts';
 import { normalizeSkin, resolveMode, type Mode, type ModePreference, type SkinName } from './skins.ts';
 import { resolveTheme, TokensContext, useTokens } from './tokens.ts';
@@ -89,10 +90,19 @@ export function ThemeProvider({ children, paintsWindow = true }: { children: Rea
     savePrefs(prefs);
   }, [prefs]);
 
-  // an explicit light or dark pick pins the native chrome (dialogs, keyboard); `system` follows the OS
-  useEffect(() => {
-    Appearance.setColorScheme(prefs.mode === 'system' ? 'unspecified' : prefs.mode);
-  }, [prefs.mode]);
+  // beUI reads Uniwind variables: write both mode sets from the resolved skin, then
+  // activate the mode the palette actually paints. Uniwind pins the native chrome
+  // (dialogs, keyboard) to that mode, so the theme provider is the single authority.
+  useLayoutEffect(() => {
+    pushBeuiTheme({
+      skin: prefs.skin,
+      accent: prefs.accent,
+      chatTextScale: prefs.chatTextScale / 100,
+      fontScale,
+      mode: resolvedMode,
+      renderedMode: tokens.renderedMode,
+    });
+  }, [prefs.skin, prefs.accent, prefs.chatTextScale, fontScale, resolvedMode, tokens.renderedMode]);
 
   useEffect(() => {
     if (paintsWindow) void SystemUI.setBackgroundColorAsync(tokens.uiBgChrome).catch(() => {});

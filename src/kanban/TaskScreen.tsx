@@ -12,23 +12,28 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { OverlayScreen } from '../app/overlay.tsx';
+import { Alert as BeuiAlert, AlertAction, AlertContent, AlertDescription, AlertIcon, AlertTitle } from '../components/alert/index.ts';
+import { Button } from '../components/button/index.ts';
+import { Card } from '../components/card/index.ts';
+import { Loader } from '../components/loader/index.ts';
 import { Markdown } from '../chat/Markdown.tsx';
 import { gateway } from '../files/gateway.ts';
 import { formatBytes } from '../files/path.ts';
 import { mimeFor } from '../files/preview.ts';
 import { errorMessage } from '../files/rest.ts';
 import { downloadUrlToCache, shareFile, uploadMultipart, type UploadSource } from '../files/transfer.ts';
-import { EmptyState, ErrorBanner, HeaderAction, Loading, useToast } from '../files/ui.tsx';
+import { useToast } from '../files/ui.tsx';
 import { ActionButton, SegmentedControl } from '../settings/primitives.tsx';
+import { IconButton, useBeuiColors } from '../ui/beui/primitives.tsx';
 import { Codicon } from '../ui/Codicon.tsx';
 import { copyText } from '../ui/clipboard.ts';
 import { mixPct } from '../ui/color.ts';
 import { KeyboardPaddedView } from '../ui/KeyboardPaddedView.tsx';
-import { GlyphSpinner } from '../ui/loaders/GlyphSpinner.tsx';
+import { PAGE_INSET, ROUND, SPACE, TYPE } from '../ui/native.ts';
 import { ActionSheet, type SheetAction } from '../ui/Sheet.tsx';
 import { MONO, useTokens } from '../ui/tokens.ts';
 import { LiveResource } from './live.ts';
-import { ago, compactNumber, duration, eventText, isAdminSummary, runFailed, SEVERITY_TONE, shortId, wontRun } from './model.ts';
+import { ago, compactNumber, duration, eventText, isAdminSummary, runFailed, shortId, wontRun } from './model.ts';
 import { attachmentUploadUrl, attachmentUrl, createKanbanRest, type KanbanRest } from './rest.ts';
 import { blockKindText, COMPLEXITY_TEXT, K, laneLabel } from './text.ts';
 import type {
@@ -44,7 +49,7 @@ import type {
   TaskEstimate,
   WorkerLog,
 } from './types.ts';
-import { Avatar, Callout, LaneSheet, PriorityGlyph, ProfileSheet, RunClock, Section, StatusPill, useLive } from './ui.tsx';
+import { Avatar, LaneSheet, PriorityGlyph, ProfileSheet, RunClock, StatusPill, useLive } from './ui.tsx';
 import { bumpKanbanVersion } from './version.ts';
 
 export type TaskScreenProps = {
@@ -67,6 +72,46 @@ type FeedTab = 'comments' | 'activity' | 'runs' | 'log';
 
 /** runs a write; the follow-up (refresh, bump, toast) is the caller's `write` wrapper's */
 type Write = (run: () => Promise<unknown>, after?: { success?: string; close?: boolean }) => Promise<boolean>;
+
+/** A detail section: the native section label over one muted beUI card. */
+function Section({ label, action, children }: { label: string; action?: ReactNode; children: ReactNode }) {
+  const colors = useBeuiColors();
+  return (
+    <View style={styles.section}>
+      <View style={styles.sectionHead}>
+        <Text style={[TYPE.section, { color: colors.muted, flex: 1 }]}>{label}</Text>
+        {action}
+      </View>
+      <Card variant="muted" size="compact" className="gap-3">
+        {children}
+      </Card>
+    </View>
+  );
+}
+
+/** A read or write that failed, in beUI's destructive alert. */
+function ErrorNote({ text }: { text: string }) {
+  return (
+    <BeuiAlert variant="destructive" accessibilityRole="alert">
+      <AlertIcon />
+      <AlertContent>
+        <AlertTitle>Task could not refresh</AlertTitle>
+        <AlertDescription>{text}</AlertDescription>
+      </AlertContent>
+    </BeuiAlert>
+  );
+}
+
+/** The detail's first paint: beUI's loader over the native caption. */
+function TaskLoading({ label }: { label: string }) {
+  const t = useTokens();
+  return (
+    <View style={styles.center} accessibilityRole="progressbar" accessibilityLabel={label}>
+      <Loader variant="spinner" size={22} label={label} style={styles.loader} />
+      <Text style={[TYPE.caption, { color: t.uiTextTertiary, marginTop: SPACE.sm }]}>{label}</Text>
+    </View>
+  );
+}
 
 export default function TaskScreen({ taskId, board, columns, onClose, onOpenTask }: TaskScreenProps) {
   const t = useTokens();
@@ -201,39 +246,50 @@ export default function TaskScreen({ taskId, board, columns, onClose, onOpenTask
   if (!data || !task) {
     content = error ? (
       <>
-        <ErrorBanner text={error} />
-        <EmptyState title={shortId(taskId)} body={error} primary={{ label: 'Retry', onPress: () => void detail.refresh(), disabled: snapshot.loading }} />
+        <ErrorNote text={error} />
+        <View style={styles.center}>
+          <Text style={[TYPE.title, { color: t.uiTextPrimary, textAlign: 'center' }]}>{shortId(taskId)}</Text>
+          <Button size="md" variant="secondary" onPress={() => void detail.refresh()} disabled={snapshot.loading} style={{ marginTop: SPACE.md }}>
+            Retry
+          </Button>
+        </View>
       </>
     ) : (
-      <Loading label="Loading task…" />
+      <TaskLoading label="Loading task…" />
     );
   } else {
     const running = task.status === 'running';
     content = (
       <>
-        {error ? <ErrorBanner text={error} /> : null}
+        {error ? <ErrorNote text={error} /> : null}
         <ScrollView style={styles.flex} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive">
-          <View style={styles.hero}>
-            <StatusPill status={task.status} onPress={() => setLaneOpen(true)} />
-            <Text selectable style={[styles.title, { color: t.uiTextPrimary }]}>
-              {task.title || task.id}
-            </Text>
-            <View style={styles.meta}>
-              <View style={styles.inline}>
-                {task.assignee ? <Avatar name={task.assignee} size={18} /> : null}
-                <Text numberOfLines={1} style={{ color: task.assignee ? t.uiTextSecondary : t.uiTextQuaternary, fontSize: 13 }}>
-                  {task.assignee || K.unassigned}
-                </Text>
+          <Card variant="muted" size="compact" className="gap-3">
+            <View style={styles.hero}>
+              <StatusPill status={task.status} onPress={() => setLaneOpen(true)} />
+              <Text selectable style={[TYPE.title, { color: t.uiTextPrimary }]}>
+                {task.title || task.id}
+              </Text>
+              <View style={styles.meta}>
+                <View style={styles.inline}>
+                  {task.assignee ? <Avatar name={task.assignee} size={18} /> : null}
+                  <Text numberOfLines={1} style={[TYPE.caption, { color: task.assignee ? t.uiTextSecondary : t.uiTextQuaternary }]}>
+                    {task.assignee || K.unassigned}
+                  </Text>
+                </View>
+                {running ? <RunClock task={task} size={12} /> : null}
+                {typeof task.priority === 'number' ? <PriorityGlyph priority={task.priority} size={12} /> : null}
               </View>
-              {running ? <RunClock task={task} size={12} /> : null}
-              {typeof task.priority === 'number' ? <PriorityGlyph priority={task.priority} size={12} /> : null}
             </View>
-          </View>
+          </Card>
 
           {defaultAssignee !== null && wontRun(task, defaultAssignee) ? (
-            <Callout tone={SEVERITY_TONE.warning} title={K.readyUnassignedTitle}>
-              <Text style={[styles.calloutBody, { color: t.uiTextSecondary }]}>{K.readyUnassignedBody}</Text>
-            </Callout>
+            <BeuiAlert variant="warning" accessibilityRole="alert">
+              <AlertIcon />
+              <AlertContent>
+                <AlertTitle>{K.readyUnassignedTitle}</AlertTitle>
+                <AlertDescription>{K.readyUnassignedBody}</AlertDescription>
+              </AlertContent>
+            </BeuiAlert>
           ) : null}
 
           {task.diagnostics && task.diagnostics.length > 0 ? (
@@ -291,7 +347,8 @@ export default function TaskScreen({ taskId, board, columns, onClose, onOpenTask
     <OverlayScreen
       title={shortId(taskId)}
       onBack={onClose}
-      trailing={<HeaderAction icon="ellipsis" label={K.taskActions} onPress={() => setActionsOpen(true)} disabled={!task} />}
+      largeTitle
+      trailing={task ? <IconButton icon="ellipsis" label={K.taskActions} onPress={() => setActionsOpen(true)} /> : undefined}
     >
       <KeyboardPaddedView style={styles.flex}>
         <View style={styles.flex}>
@@ -332,7 +389,6 @@ export default function TaskScreen({ taskId, board, columns, onClose, onOpenTask
  * is skipped, as on the desktop: the Assignee property is that action.
  */
 function Diagnostics({ items, onReclaim, onUnblock, onCopied }: { items: Diagnostic[]; onReclaim: () => void; onUnblock: () => void; onCopied: () => void }) {
-  const t = useTokens();
   const act = (action: DiagnosticAction) => {
     if (action.kind === 'reclaim') onReclaim();
     else if (action.kind === 'unblock') onUnblock();
@@ -346,22 +402,26 @@ function Diagnostics({ items, onReclaim, onUnblock, onCopied }: { items: Diagnos
       {items.map((diag) => {
         const actions = diag.actions.filter((a) => a.kind === 'reclaim' || a.kind === 'unblock' || a.kind === 'cli_hint');
         return (
-          <Callout key={`${diag.kind}-${diag.last_seen_at}`} tone={SEVERITY_TONE[diag.severity] ?? SEVERITY_TONE.warning} title={`${diag.title}${diag.count > 1 ? ` ×${diag.count}` : ''}`}>
-            {diag.detail ? <Text style={[styles.calloutBody, { color: t.uiTextSecondary }]}>{diag.detail}</Text> : null}
-            {actions.length > 0 ? (
-              <View style={styles.buttons}>
-                {actions.map((action) => (
-                  <ActionButton
-                    key={`${action.kind}-${action.label}`}
-                    label={action.label}
-                    icon={action.kind === 'cli_hint' ? 'copy' : undefined}
-                    variant={action.suggested ? 'secondary' : 'ghost'}
-                    onPress={() => act(action)}
-                  />
-                ))}
-              </View>
-            ) : null}
-          </Callout>
+          <BeuiAlert key={`${diag.kind}-${diag.last_seen_at}`} variant={diag.severity === 'warning' ? 'warning' : 'destructive'} className="gap-0">
+            <AlertIcon />
+            <AlertContent>
+              <AlertTitle>{`${diag.title}${diag.count > 1 ? ` ×${diag.count}` : ''}`}</AlertTitle>
+              {diag.detail ? <AlertDescription>{diag.detail}</AlertDescription> : null}
+              {actions.length > 0 ? (
+                <AlertAction>
+                  {actions.map((action) => (
+                    <ActionButton
+                      key={`${action.kind}-${action.label}`}
+                      label={action.label}
+                      icon={action.kind === 'cli_hint' ? 'copy' : undefined}
+                      variant={action.suggested ? 'secondary' : 'ghost'}
+                      onPress={() => act(action)}
+                    />
+                  ))}
+                </AlertAction>
+              ) : null}
+            </AlertContent>
+          </BeuiAlert>
         );
       })}
     </View>
@@ -415,7 +475,7 @@ function DescriptionSection({ body, onSave }: { body: string | null | undefined;
             placeholderTextColor={t.uiTextQuaternary}
             textAlignVertical="top"
             accessibilityLabel={K.description}
-            style={[styles.editor, { color: t.uiTextPrimary, backgroundColor: t.uiBgEditor, borderColor: t.uiStrokeSecondary, borderRadius: t.radius['2xl'] }]}
+            style={[styles.editor, { color: t.uiTextPrimary, backgroundColor: t.uiBgEditor, borderColor: t.uiStrokeSecondary, borderRadius: ROUND.card }]}
           />
           <View style={styles.buttonsEnd}>
             <ActionButton label={K.cancel} variant="ghost" disabled={saving} onPress={() => setEditing(false)} />
@@ -425,7 +485,7 @@ function DescriptionSection({ body, onSave }: { body: string | null | undefined;
       ) : body ? (
         <Markdown text={body} media={false} />
       ) : (
-        <Text style={{ color: t.uiTextQuaternary, fontSize: 14 }}>{K.noDescription}</Text>
+        <Text style={[TYPE.body, { color: t.uiTextQuaternary }]}>{K.noDescription}</Text>
       )}
     </Section>
   );
@@ -455,7 +515,7 @@ function modelText(task: KanbanTaskFull): string {
 
 function Properties({ task, nowSeconds, onAssignee, onCopied }: { task: KanbanTaskFull; nowSeconds: number; onAssignee: () => void; onCopied: (text: string) => void }) {
   const t = useTokens();
-  const value = { color: t.uiTextSecondary, fontSize: 13 };
+  const value = [TYPE.caption, { color: t.uiTextSecondary }];
   const created = ago(task.created_at, nowSeconds);
   const running = task.status === 'running';
   const path = task.workspace_path;
@@ -470,7 +530,7 @@ function Properties({ task, nowSeconds, onAssignee, onCopied }: { task: KanbanTa
         <PropRow label={K.assignee}>
           <Pressable onPress={onAssignee} hitSlop={8} accessibilityRole="button" accessibilityLabel={`${K.assignee}: ${task.assignee || K.unassigned}`} style={styles.inline}>
             {task.assignee ? <Avatar name={task.assignee} size={18} /> : null}
-            <Text numberOfLines={1} style={{ color: task.assignee ? t.uiTextPrimary : t.uiTextQuaternary, fontSize: 13 }}>
+            <Text numberOfLines={1} style={[TYPE.caption, { color: task.assignee ? t.uiTextPrimary : t.uiTextQuaternary }]}>
               {task.assignee || K.unassigned}
             </Text>
             <Codicon name="chevron-down" size={11} color={t.uiTextQuaternary} />
@@ -490,7 +550,7 @@ function Properties({ task, nowSeconds, onAssignee, onCopied }: { task: KanbanTa
         ) : null}
         {task.status === 'blocked' && task.block_kind ? (
           <PropRow label={K.blockReason} caption={blockKindText(task.block_kind)}>
-            <Text style={{ color: t.dtDestructive, fontSize: 13 }}>{task.block_kind}</Text>
+            <Text style={[TYPE.caption, { color: t.dtDestructive }]}>{task.block_kind}</Text>
           </PropRow>
         ) : null}
         {typeof task.block_recurrences === 'number' && task.block_recurrences > 0 ? (
@@ -515,7 +575,7 @@ function Properties({ task, nowSeconds, onAssignee, onCopied }: { task: KanbanTa
             <Pressable onPress={copyPath} onLongPress={copyPath} accessibilityRole="button" accessibilityHint="Copies the path" style={styles.workspace}>
               <View style={styles.workspaceText}>
                 {task.workspace_kind && task.workspace_kind !== 'dir' ? (
-                  <View style={[styles.badge, { backgroundColor: t.uiBgQuaternary, borderRadius: t.radius.sm }]}>
+                  <View style={[styles.badge, { backgroundColor: t.uiBgQuaternary, borderRadius: 6 }]}>
                     <Text style={[styles.badgeText, { color: t.uiTextSecondary }]}>{task.workspace_kind}</Text>
                   </View>
                 ) : null}
@@ -589,9 +649,9 @@ function LinkChips({ ids, titles, onOpen }: { ids: string[]; titles: ReadonlyMap
             onPress={() => onOpen(id)}
             accessibilityRole="link"
             accessibilityLabel={label}
-            style={({ pressed }) => [styles.chip, { backgroundColor: pressed ? t.uiRowActiveBackground : t.uiBgQuaternary, borderRadius: t.radius.sm }]}
+            style={({ pressed }) => [styles.chip, { backgroundColor: pressed ? t.uiRowActiveBackground : t.uiBgQuaternary, borderRadius: ROUND.control }]}
           >
-            <Text numberOfLines={1} style={{ color: t.uiTextSecondary, fontSize: 12.5 }}>
+            <Text numberOfLines={1} style={[TYPE.caption, { color: t.uiTextSecondary }]}>
               {label}
             </Text>
           </Pressable>
@@ -628,14 +688,14 @@ function EstimateSection({ rest, taskId, onError }: { rest: KanbanRest; taskId: 
       action={
         result?.ok ? (
           <Pressable onPress={() => void estimate()} disabled={pending} hitSlop={10} accessibilityRole="button" accessibilityLabel={K.reEstimate}>
-            {pending ? <GlyphSpinner size={13} color={t.uiTextTertiary} /> : <Codicon name="refresh" size={14} color={t.uiTextTertiary} />}
+            {pending ? <Loader variant="spinner" size={13} color={t.uiTextTertiary} label={K.reEstimate} /> : <Codicon name="refresh" size={14} color={t.uiTextTertiary} />}
           </Pressable>
         ) : null
       }
     >
       {result?.ok ? (
         <View style={styles.stackTight}>
-          <Text style={{ color: t.uiTextSecondary, fontSize: 14 }}>
+          <Text style={[TYPE.body, { color: t.uiTextSecondary }]}>
             <Text style={[styles.tabular, styles.strong]}>
               ~{compactNumber(result.est_tokens)} {K.tokUnit}
             </Text>
@@ -733,7 +793,7 @@ function AttachmentsSection({
       label={attachments.length ? `${K.attachments} · ${attachments.length}` : K.attachments}
       action={
         <Pressable onPress={() => setPickerOpen(true)} disabled={uploading} hitSlop={10} accessibilityRole="button" accessibilityLabel={K.uploadAttachment}>
-          {uploading ? <GlyphSpinner size={13} color={t.uiTextTertiary} /> : <Codicon name="cloud-upload" size={15} color={t.uiTextTertiary} />}
+          {uploading ? <Loader variant="spinner" size={13} color={t.uiTextTertiary} label={K.uploadAttachment} /> : <Codicon name="cloud-upload" size={15} color={t.uiTextTertiary} />}
         </Pressable>
       }
     >
@@ -750,17 +810,17 @@ function AttachmentsSection({
                 accessibilityLabel={attachment.filename}
                 style={({ pressed }) => [styles.attachment, pressed && { backgroundColor: t.uiRowActiveBackground }]}
               >
-                {busy ? <GlyphSpinner size={13} color={t.uiTextTertiary} /> : <Codicon name="cloud-download" size={14} color={t.uiTextTertiary} />}
-                <Text numberOfLines={1} style={[styles.flexText, { color: t.uiTextSecondary, fontSize: 13 }]}>
+                {busy ? <Loader variant="spinner" size={13} color={t.uiTextTertiary} label={attachment.filename} /> : <Codicon name="cloud-download" size={14} color={t.uiTextTertiary} />}
+                <Text numberOfLines={1} style={[styles.flexText, TYPE.caption, { color: t.uiTextSecondary }]}>
                   {attachment.filename}
                 </Text>
-                {attachment.size != null ? <Text style={{ color: t.uiTextQuaternary, fontSize: 11 }}>{formatBytes(attachment.size)}</Text> : null}
+                {attachment.size != null ? <Text style={[TYPE.micro, { color: t.uiTextQuaternary }]}>{formatBytes(attachment.size)}</Text> : null}
               </Pressable>
             );
           })}
         </View>
       ) : (
-        <Text style={{ color: t.uiTextQuaternary, fontSize: 13 }}>{K.noAttachments}</Text>
+        <Text style={[TYPE.caption, { color: t.uiTextQuaternary }]}>{K.noAttachments}</Text>
       )}
       <ActionSheet visible={pickerOpen} title={K.uploadAttachment} actions={pickers} onClose={() => setPickerOpen(false)} />
     </Section>
@@ -812,7 +872,7 @@ function FeedTabs({ detail, log, running, nowSeconds }: { detail: KanbanTaskDeta
         {comments.length > 0 ? (
           comments.map((c) => <CommentRow key={c.id} comment={c} age={ago(c.created_at, nowSeconds)} />)
         ) : (
-          <Text style={{ color: t.uiTextQuaternary, fontSize: 13 }}>{K.noComments}</Text>
+          <Text style={[TYPE.caption, { color: t.uiTextQuaternary }]}>{K.noComments}</Text>
         )}
         <Text style={[styles.caption, { color: t.uiTextQuaternary }]}>{running ? K.commentsHelpRunning : K.commentsHelp}</Text>
       </View>
@@ -826,7 +886,9 @@ function FeedTabs({ detail, log, running, nowSeconds }: { detail: KanbanTaskDeta
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs}>
         <SegmentedControl options={tabs} value={active} onChange={setTab} />
       </ScrollView>
-      {body}
+      <Card variant="muted" size="compact" className="gap-3">
+        {body}
+      </Card>
     </View>
   );
 }
@@ -837,8 +899,8 @@ const CommentRow = memo(function CommentRow({ comment, age }: { comment: KanbanC
     <View style={styles.stackTight}>
       <View style={styles.inline}>
         <Avatar name={comment.author} size={16} />
-        <Text style={{ color: t.uiTextSecondary, fontSize: 13, fontWeight: '500' }}>{comment.author}</Text>
-        {age ? <Text style={{ color: t.uiTextQuaternary, fontSize: 11 }}>{age}</Text> : null}
+        <Text style={[TYPE.caption, { color: t.uiTextSecondary, fontWeight: '500' }]}>{comment.author}</Text>
+        {age ? <Text style={[TYPE.micro, { color: t.uiTextQuaternary }]}>{age}</Text> : null}
       </View>
       <Markdown text={comment.body} media={false} />
     </View>
@@ -851,14 +913,14 @@ const EventRow = memo(function EventRow({ event, age }: { event: KanbanEvent; ag
   return (
     <View style={styles.eventRow}>
       <View style={styles.flexText}>
-        <Text style={{ color: t.uiTextSecondary, fontSize: 13 }}>{label}</Text>
+        <Text style={[TYPE.caption, { color: t.uiTextSecondary }]}>{label}</Text>
         {detail ? (
-          <Text numberOfLines={2} style={{ color: t.uiTextQuaternary, fontSize: 11.5, marginTop: 1 }}>
+          <Text numberOfLines={2} style={[TYPE.micro, { color: t.uiTextQuaternary, marginTop: 1 }]}>
             {detail}
           </Text>
         ) : null}
       </View>
-      {age ? <Text style={{ color: t.uiTextQuaternary, fontSize: 11 }}>{age}</Text> : null}
+      {age ? <Text style={[TYPE.micro, { color: t.uiTextQuaternary }]}>{age}</Text> : null}
     </View>
   );
 });
@@ -872,16 +934,16 @@ const RunRow = memo(function RunRow({ run, age }: { run: KanbanRun; age: string 
   return (
     <View style={styles.stackTight}>
       <View style={styles.inline}>
-        <View style={[styles.badge, { backgroundColor: failed ? mixPct(t.dtDestructive, 0.15, 'transparent') : t.uiBgQuaternary, borderRadius: t.radius.sm }]}>
+        <View style={[styles.badge, { backgroundColor: failed ? mixPct(t.dtDestructive, 0.15, 'transparent') : t.uiBgQuaternary, borderRadius: 6 }]}>
           <Text style={[styles.badgeText, { color: badgeTone }]}>{run.outcome ?? run.status}</Text>
         </View>
-        {run.profile ? <Text style={{ color: t.uiTextTertiary, fontSize: 12.5 }}>{run.profile}</Text> : null}
-        {length ? <Text style={{ color: t.uiTextQuaternary, fontSize: 12 }}>{length}</Text> : null}
+        {run.profile ? <Text style={[TYPE.caption, { color: t.uiTextTertiary }]}>{run.profile}</Text> : null}
+        {length ? <Text style={[TYPE.micro, { color: t.uiTextQuaternary }]}>{length}</Text> : null}
         <View style={styles.flexText} />
-        {age ? <Text style={{ color: t.uiTextQuaternary, fontSize: 11 }}>{age}</Text> : null}
+        {age ? <Text style={[TYPE.micro, { color: t.uiTextQuaternary }]}>{age}</Text> : null}
       </View>
       {note ? (
-        <Text numberOfLines={2} style={{ color: run.error ? t.dtDestructive : t.uiTextQuaternary, fontSize: 12, lineHeight: 17 }}>
+        <Text numberOfLines={2} style={[TYPE.caption, { color: run.error ? t.dtDestructive : t.uiTextQuaternary, lineHeight: 17 }]}>
           {note}
         </Text>
       ) : null}
@@ -895,12 +957,12 @@ function LogBody({ log }: { log: LiveResource<WorkerLog> }) {
   const snapshot = useLive(log);
   const data = snapshot.data;
   if (!data) {
-    if (snapshot.error) return <Text style={{ color: t.dtDestructive, fontSize: 12.5 }}>{errorMessage(snapshot.error)}</Text>;
-    return <GlyphSpinner size={13} color={t.uiTextTertiary} />;
+    if (snapshot.error) return <Text style={[TYPE.caption, { color: t.dtDestructive }]}>{errorMessage(snapshot.error)}</Text>;
+    return <Loader variant="spinner" size={13} color={t.uiTextTertiary} label={K.workerLog} />;
   }
-  if (!data.exists || !data.content) return <Text style={{ color: t.uiTextQuaternary, fontSize: 13 }}>{K.noLog}</Text>;
+  if (!data.exists || !data.content) return <Text style={[TYPE.caption, { color: t.uiTextQuaternary }]}>{K.noLog}</Text>;
   return (
-    <View style={[styles.log, { backgroundColor: t.uiBgTertiary, borderColor: t.uiStrokeTertiary, borderRadius: t.radius['2xl'] }]}>
+    <View style={[styles.log, { backgroundColor: t.uiBgTertiary, borderColor: t.uiStrokeTertiary, borderRadius: ROUND.card }]}>
       <Text selectable style={[styles.mono, { color: t.uiTextSecondary }]}>
         {data.content}
       </Text>
@@ -933,7 +995,7 @@ const Composer = memo(function Composer({ running, onSend, onRequeue }: { runnin
   const sendLabel = running ? K.send : K.comment;
   return (
     <View style={[styles.composer, { borderTopColor: t.uiStrokeSecondary, backgroundColor: t.uiChatSurfaceBackground, paddingBottom: Math.max(insets.bottom, 8) }]}>
-      <View style={[styles.composerField, { backgroundColor: t.uiBgEditor, borderColor: t.uiComposerBorder, borderRadius: t.radius['2xl'] }]}>
+      <View style={[styles.composerField, { backgroundColor: t.uiBgEditor, borderColor: t.uiComposerBorder, borderRadius: ROUND.sheet }]}>
         <TextInput
           value={text}
           onChangeText={setText}
@@ -945,21 +1007,20 @@ const Composer = memo(function Composer({ running, onSend, onRequeue }: { runnin
           accessibilityLabel={running ? K.messageWorker : K.addComment}
           style={[styles.composerInput, { color: t.uiTextPrimary }]}
         />
-        <Pressable
-          onPress={() => void submit(onSend)}
-          disabled={empty}
-          hitSlop={6}
-          accessibilityRole="button"
-          accessibilityLabel={sendLabel}
-          accessibilityState={{ disabled: empty, busy: pending }}
-          style={[styles.send, { backgroundColor: empty ? t.uiBgQuaternary : t.dtPrimarySolid }]}
-        >
-          {pending ? (
-            <GlyphSpinner size={12} color={t.uiTextTertiary} />
-          ) : (
-            <Codicon name="arrow-up" size={14} color={empty ? t.uiTextQuaternary : t.dtPrimarySolidForeground} />
-          )}
-        </Pressable>
+        {pending ? (
+          <View style={[styles.send, { backgroundColor: t.uiBgQuaternary }]}>
+            <Loader variant="spinner" size={12} color={t.uiTextTertiary} label={sendLabel} />
+          </View>
+        ) : (
+          <Button
+            size="icon"
+            variant="primary"
+            disabled={!trimmed}
+            accessibilityLabel={sendLabel}
+            onPress={() => void submit(onSend)}
+            icon={(props) => <Codicon name="arrow-up" size={props.size} color={props.color as string} />}
+          />
+        )}
       </View>
       {running ? (
         <ActionButton label={K.requeueWithNote} icon="debug-restart" variant="ghost" disabled={empty} onPress={() => void submit(onRequeue)} style={styles.requeue} />
@@ -970,40 +1031,55 @@ const Composer = memo(function Composer({ running, onSend, onRequeue }: { runnin
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: PAGE_INSET, gap: SPACE.md },
+  loader: { alignSelf: 'center' },
   flexText: { flex: 1, minWidth: 0 },
-  scroll: { padding: 16, paddingBottom: 24, gap: 20 },
-  hero: { gap: 10 },
-  title: { fontSize: 19, lineHeight: 25, fontWeight: '600' },
-  meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 14, rowGap: 6 },
-  inline: { flexDirection: 'row', alignItems: 'center', gap: 6, minWidth: 0, flexShrink: 1 },
-  calloutBody: { fontSize: 12.5, lineHeight: 18 },
-  stack: { gap: 12 },
-  stackTight: { gap: 6 },
-  section: { gap: 12 },
-  buttons: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  buttonsEnd: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
-  editor: { minHeight: 120, maxHeight: 320, fontSize: 14, lineHeight: 20, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 10, borderWidth: StyleSheet.hairlineWidth },
-  prop: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth },
-  propLabel: { width: 118, fontSize: 12.5, lineHeight: 18 },
-  propValue: { flex: 1, minWidth: 0, gap: 4, minHeight: 18, justifyContent: 'center' },
-  caption: { fontSize: 11.5, lineHeight: 16 },
+  scroll: { padding: PAGE_INSET, paddingBottom: SPACE.xxl, gap: SPACE.xl },
+  hero: { gap: SPACE.sm },
+  meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: SPACE.lg, rowGap: SPACE.xs },
+  inline: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, minWidth: 0, flexShrink: 1 },
+  stack: { gap: SPACE.md },
+  stackTight: { gap: SPACE.xs },
+  section: { gap: SPACE.sm },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', minHeight: 20, paddingHorizontal: SPACE.xs },
+  buttonsEnd: { flexDirection: 'row', justifyContent: 'flex-end', gap: SPACE.sm },
+  editor: {
+    minHeight: 120,
+    maxHeight: 320,
+    ...TYPE.body,
+    paddingHorizontal: SPACE.md,
+    paddingTop: SPACE.sm,
+    paddingBottom: SPACE.sm,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  prop: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.md, paddingVertical: SPACE.sm, borderBottomWidth: StyleSheet.hairlineWidth },
+  propLabel: { width: 118, ...TYPE.caption },
+  propValue: { flex: 1, minWidth: 0, gap: SPACE.xs, minHeight: 18, justifyContent: 'center' },
+  caption: { ...TYPE.micro, lineHeight: 16 },
   mono: { fontFamily: MONO, fontSize: 11.5, lineHeight: 16 },
   tabular: { fontVariant: ['tabular-nums'] },
   strong: { fontWeight: '600' },
-  workspace: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  workspaceText: { flex: 1, minWidth: 0, gap: 4, alignItems: 'flex-start' },
+  workspace: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.sm },
+  workspaceText: { flex: 1, minWidth: 0, gap: SPACE.xs, alignItems: 'flex-start' },
   badge: { paddingHorizontal: 6, paddingVertical: 2 },
-  badgeText: { fontSize: 11, fontWeight: '500' },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: { maxWidth: '100%', paddingHorizontal: 10, paddingVertical: 6 },
+  badgeText: { ...TYPE.micro },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.xs },
+  chip: { maxWidth: '100%', paddingHorizontal: SPACE.md, paddingVertical: 6 },
   selfStart: { alignSelf: 'flex-start' },
-  attachment: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40, paddingHorizontal: 4 },
-  tabs: { paddingRight: 4 },
-  eventRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
-  log: { padding: 10, borderWidth: StyleSheet.hairlineWidth },
-  composer: { paddingHorizontal: 12, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, gap: 4 },
-  composerField: { flexDirection: 'row', alignItems: 'flex-end', borderWidth: StyleSheet.hairlineWidth, paddingLeft: 12, paddingRight: 6, paddingVertical: 6 },
-  composerInput: { flex: 1, minHeight: 28, maxHeight: 140, fontSize: 15, lineHeight: 20, paddingTop: 4, paddingBottom: 4 },
-  send: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', marginLeft: 6 },
+  attachment: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: 40, paddingHorizontal: SPACE.xs },
+  tabs: { paddingRight: SPACE.xs },
+  eventRow: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.md },
+  log: { padding: SPACE.md, borderWidth: StyleSheet.hairlineWidth },
+  composer: { paddingHorizontal: SPACE.md, paddingTop: SPACE.sm, borderTopWidth: StyleSheet.hairlineWidth, gap: SPACE.xs },
+  composerField: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingLeft: SPACE.md,
+    paddingRight: 6,
+    paddingVertical: 6,
+  },
+  composerInput: { flex: 1, minHeight: 28, maxHeight: 140, ...TYPE.body, paddingTop: SPACE.xs, paddingBottom: SPACE.xs },
+  send: { width: 32, height: 32, borderRadius: ROUND.pill, alignItems: 'center', justifyContent: 'center', marginLeft: 6 },
   requeue: { alignSelf: 'flex-end', minHeight: 34 },
 });

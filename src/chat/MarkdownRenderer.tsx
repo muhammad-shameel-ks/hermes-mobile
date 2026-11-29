@@ -20,6 +20,7 @@ import type { ReactNode } from 'react';
 import { Text, View, type ImageStyle, type TextStyle, type ViewStyle } from 'react-native';
 import { Renderer } from 'react-native-marked';
 
+import { CodeBlock, type CodeLanguage } from '../components/code-block/index.ts';
 import { useTokens } from '../ui/tokens.ts';
 import { detectArtifact, sanitizeLanguageTag } from './artifact.ts';
 import { AlertBlock, extractAlert } from './cards/AlertBlock.tsx';
@@ -41,6 +42,51 @@ import { isFileMediaPath, mediaKind, mediaPathFromMarkdownHref } from './media.t
 function CodeSlab({ children }: { children: ReactNode }) {
   const t = useTokens();
   return <View style={{ backgroundColor: t.uiBgEditor, borderRadius: t.radius['3xl'], overflow: 'hidden', marginBottom: 8 }}>{children}</View>;
+}
+
+const CODE_LANGUAGES: Record<CodeLanguage, true> = {
+  bash: true,
+  css: true,
+  go: true,
+  javascript: true,
+  json: true,
+  jsx: true,
+  kotlin: true,
+  markdown: true,
+  python: true,
+  rust: true,
+  sql: true,
+  swift: true,
+  text: true,
+  tsx: true,
+  typescript: true,
+  yaml: true,
+};
+
+const CODE_ALIASES: Record<string, CodeLanguage> = {
+  sh: 'bash',
+  shell: 'bash',
+  zsh: 'bash',
+  console: 'bash',
+  js: 'javascript',
+  mjs: 'javascript',
+  cjs: 'javascript',
+  ts: 'typescript',
+  py: 'python',
+  yml: 'yaml',
+  md: 'markdown',
+  rs: 'rust',
+  kt: 'kotlin',
+  golang: 'go',
+  plaintext: 'text',
+  plain: 'text',
+};
+
+/** a fence's tag in the languages the highlighter knows; anything else renders as plain text */
+function codeLanguage(tag: string): CodeLanguage {
+  const alias = CODE_ALIASES[tag];
+  if (alias) return alias;
+  return CODE_LANGUAGES[tag as CodeLanguage] ? (tag as CodeLanguage) : 'text';
 }
 
 export class TranscriptRenderer extends Renderer {
@@ -136,7 +182,7 @@ export class TranscriptRenderer extends Renderer {
     );
   }
 
-  override code(text: string, language?: string, containerStyle?: ViewStyle, textStyle?: TextStyle): ReactNode {
+  override code(text: string, language?: string, _containerStyle?: ViewStyle, _textStyle?: TextStyle): ReactNode {
     const tag = sanitizeLanguageTag(language ?? '');
     const key = this.getKey();
 
@@ -156,7 +202,16 @@ export class TranscriptRenderer extends Renderer {
         </CodeSlab>
       );
     }
-    return <OwnSwipe key={key}>{super.code(text, language, containerStyle, textStyle)}</OwnSwipe>;
+    return (
+      <CodeBlock
+        key={key}
+        code={text}
+        language={codeLanguage(tag)}
+        status={this.streaming ? 'streaming' : 'complete'}
+        showLineNumbers
+        onCopy={() => copyText(text)}
+      />
+    );
   }
 
   override table(header: ReactNode[][], rows: ReactNode[][][], tableStyle?: ViewStyle, rowStyle?: ViewStyle, cellStyle?: ViewStyle): ReactNode {

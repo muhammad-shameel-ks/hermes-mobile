@@ -5,12 +5,19 @@
  */
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { Alert, AlertContent, AlertDescription, AlertIcon } from '../../components/alert/index.ts';
+import { Button, StatefulButton } from '../../components/button/index.ts';
+import { ButtonRoot } from '../../components/button/button.tsx';
+import { Card } from '../../components/card/index.ts';
+import { Input } from '../../components/input/index.ts';
+import { Loader } from '../../components/loader/index.ts';
+import { Switch } from '../../components/switch/index.ts';
 import { Codicon } from '../../ui/Codicon.tsx';
 import { mixPct } from '../../ui/color.ts';
-import { GlyphSpinner } from '../../ui/loaders/GlyphSpinner.tsx';
 import { tick } from '../../ui/haptics.ts';
+import { PAGE_INSET, ROUND, ROW_MIN_HEIGHT, SPACE, TYPE } from '../../ui/native.ts';
 import { Sheet } from '../../ui/Sheet.tsx';
 import { MONO, useTokens } from '../../ui/tokens.ts';
 import { slugify } from '../model.ts';
@@ -25,13 +32,14 @@ function Row({ label, detail, checked, lead, onPress }: { label: string; detail?
       onPress={onPress}
       accessibilityRole="button"
       accessibilityState={{ selected: checked }}
+      android_ripple={{ color: t.uiRowActiveBackground }}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: t.uiRowActiveBackground }]}
     >
       {lead ? <View style={styles.lead}>{lead}</View> : null}
-      <Text numberOfLines={1} style={[styles.rowLabel, { color: t.uiTextPrimary }]}>
+      <Text numberOfLines={1} style={[TYPE.row, styles.rowLabel, { color: t.uiTextPrimary }]}>
         {label}
       </Text>
-      {detail ? <Text style={[styles.rowDetail, { color: t.uiTextQuaternary }]}>{detail}</Text> : null}
+      {detail ? <Text style={[TYPE.caption, styles.rowDetail, { color: t.uiTextQuaternary }]}>{detail}</Text> : null}
       {checked ? <Codicon name="check" size={14} color={t.uiTextSecondary} /> : null}
     </Pressable>
   );
@@ -84,35 +92,42 @@ export function BoardSheet({
 
   return (
     <Sheet visible={visible} onClose={busy ? () => undefined : onClose}>
-      <Text style={[styles.title, { color: t.uiTextPrimary }]}>{adding ? K.newBoard : K.switchBoard}</Text>
+      <Text style={[TYPE.section, styles.title, { color: t.uiTextPrimary }]}>{adding ? K.newBoard : K.switchBoard}</Text>
       {adding ? (
         <View style={styles.form}>
-          <TextInput
+          <Input
             autoFocus
             value={name}
             onChangeText={setName}
             onSubmitEditing={() => void create()}
-            editable={!busy}
+            disabled={busy}
             placeholder={K.boardNamePlaceholder}
-            placeholderTextColor={t.uiTextQuaternary}
             returnKeyType="done"
             accessibilityLabel={K.boardNamePlaceholder}
-            style={[styles.input, { color: t.uiTextPrimary, backgroundColor: t.uiBgTertiary, borderRadius: t.radius['2xl'] }]}
           />
-          {slug ? <Text style={{ color: t.uiTextQuaternary, fontSize: 11, fontFamily: MONO, marginTop: 6 }}>{K.slug(slug)}</Text> : null}
-          {error ? <Text style={{ color: t.dtDestructive, fontSize: 12, marginTop: 6 }}>{error}</Text> : null}
+          {slug ? <Text style={[TYPE.micro, styles.slug, { color: t.uiTextQuaternary }]}>{K.slug(slug)}</Text> : null}
+          {error ? (
+            <Alert variant="destructive" className="mt-2" accessibilityRole="alert">
+              <AlertIcon />
+              <AlertContent>
+                <AlertDescription style={[TYPE.caption, { color: t.dtDestructive }]}>{error}</AlertDescription>
+              </AlertContent>
+            </Alert>
+          ) : null}
           <View style={styles.buttons}>
-            <Pressable onPress={() => setAdding(false)} disabled={busy} accessibilityRole="button" style={[styles.button, { borderColor: t.uiStrokePrimary, borderRadius: t.radius['3xl'] }]}>
-              <Text style={{ color: t.uiTextPrimary, fontSize: 13 }}>{K.cancel}</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => void create()}
+            <Button variant="secondary" size="md" onPress={() => setAdding(false)} disabled={busy}>
+              {K.cancel}
+            </Button>
+            <StatefulButton
+              variant="primary"
+              size="md"
+              state={busy ? 'loading' : 'idle'}
+              loadingText={K.createBoard}
               disabled={busy || !slug}
-              accessibilityRole="button"
-              style={[styles.button, { backgroundColor: t.dtPrimarySolid, borderColor: t.dtPrimarySolid, borderRadius: t.radius['3xl'], opacity: busy || !slug ? 0.5 : 1 }]}
+              onPress={() => void create()}
             >
-              <Text style={{ color: t.dtPrimarySolidForeground, fontSize: 13, fontWeight: '600' }}>{K.createBoard}</Text>
-            </Pressable>
+              {K.createBoard}
+            </StatefulButton>
           </View>
         </View>
       ) : (
@@ -135,7 +150,7 @@ export function BoardSheet({
             ))
           ) : (
             <View style={styles.loading}>
-              <GlyphSpinner size={14} color={t.uiTextTertiary} />
+              <Loader variant="spinner" size={18} color={t.uiTextTertiary} label="Loading boards" />
             </View>
           )}
           <Row label={K.newBoardDots} lead={<Codicon name="add" size={14} color={t.uiTextTertiary} />} onPress={() => setAdding(true)} />
@@ -175,21 +190,20 @@ export function FilterSheet({
   const t = useTokens();
   const toggle = (label: string, value: boolean, onChange: (on: boolean) => void) => (
     <View style={styles.toggle}>
-      <Text style={[styles.rowLabel, { color: t.uiTextPrimary }]}>{label}</Text>
+      <Text style={[TYPE.row, styles.toggleLabel, { color: t.uiTextPrimary }]}>{label}</Text>
       <Switch
-        value={value}
+        checked={value}
         accessibilityLabel={label}
-        onValueChange={(on) => {
+        onCheckedChange={(on) => {
           tick();
           onChange(on);
         }}
-        trackColor={{ false: t.uiBgQuaternary, true: t.uiAccent }}
       />
     </View>
   );
   return (
     <Sheet visible={visible} onClose={onClose}>
-      <Text style={[styles.title, { color: t.uiTextPrimary }]}>{K.filters}</Text>
+      <Text style={[TYPE.section, styles.title, { color: t.uiTextPrimary }]}>{K.filters}</Text>
       <ScrollView style={styles.list}>
         <View style={styles.label}>
           <FieldLabel>{K.assignee}</FieldLabel>
@@ -239,22 +253,28 @@ export function SelectionBar({
 }) {
   const t = useTokens();
   const action = (label: string, onPress: () => void, destructive = false, caret = false) => (
-    <Pressable
+    <ButtonRoot
+      variant="ghost"
+      size="sm"
       onPress={onPress}
       disabled={busy}
-      accessibilityRole="button"
-      style={({ pressed }) => [styles.barAction, { borderRadius: t.radius.sm }, pressed && { backgroundColor: t.uiControlHoverBackground }, busy && { opacity: 0.5 }]}
+      style={styles.barAction}
     >
-      <Text style={{ color: destructive ? t.dtDestructive : t.uiTextPrimary, fontSize: 13, fontWeight: '500' }}>{label}</Text>
+      <Text style={[TYPE.caption, styles.barActionLabel, { color: destructive ? t.dtDestructive : t.uiTextPrimary }]}>{label}</Text>
       {caret ? <Codicon name="chevron-up" size={10} color={t.uiTextTertiary} /> : null}
-    </Pressable>
+    </ButtonRoot>
   );
   return (
-    <View pointerEvents="box-none" style={[styles.barWrap, { bottom: bottomInset + 12 }]}>
-      <View style={[styles.bar, { backgroundColor: t.uiBgElevated, borderColor: t.uiStrokeSecondary, borderRadius: t.radius.lg }]}>
-        <View style={[styles.count, { backgroundColor: mixPct(t.dtComposerRing, 0.16, 'transparent'), borderRadius: t.radius.full }]}>
-          {busy ? <GlyphSpinner size={11} color={t.uiTextSecondary} /> : null}
-          <Text style={{ color: t.uiTextSecondary, fontSize: 12, fontVariant: ['tabular-nums'] }}>{K.nSelected(count)}</Text>
+    <View pointerEvents="box-none" style={[styles.barWrap, { bottom: bottomInset + SPACE.md }]}>
+      <Card
+        variant="muted"
+        size="compact"
+        className="gap-0 py-0"
+        style={[styles.bar, { backgroundColor: t.uiBgElevated, borderColor: t.uiStrokeSecondary }]}
+      >
+        <View style={[styles.count, { backgroundColor: mixPct(t.dtComposerRing, 0.16, 'transparent') }]}>
+          {busy ? <Loader variant="spinner" size={12} color={t.uiTextSecondary} label="Applying" /> : null}
+          <Text style={[TYPE.micro, styles.countLabel, { color: t.uiTextSecondary }]}>{K.nSelected(count)}</Text>
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.barActions}>
           {action(K.moveToShort, onMove, false, true)}
@@ -262,38 +282,39 @@ export function SelectionBar({
           {action(K.archive, onArchive)}
           {action(K.delete, onDelete, true)}
         </ScrollView>
-        <Pressable onPress={onClear} hitSlop={8} accessibilityRole="button" accessibilityLabel="Clear selection" style={styles.clear}>
+        <ButtonRoot variant="ghost" size="icon" onPress={onClear} accessibilityLabel="Clear selection" style={styles.clear}>
           <Codicon name="close" size={14} color={t.uiTextTertiary} />
-        </Pressable>
-      </View>
+        </ButtonRoot>
+      </Card>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  title: { fontSize: 15, fontWeight: '600', paddingHorizontal: 20, paddingTop: 4, paddingBottom: 8 },
+  title: { paddingHorizontal: PAGE_INSET, paddingTop: SPACE.xs, paddingBottom: SPACE.sm },
   list: { maxHeight: 480 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingHorizontal: 20 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: ROW_MIN_HEIGHT, paddingHorizontal: PAGE_INSET },
   lead: { width: 20, alignItems: 'center' },
-  rowLabel: { flex: 1, fontSize: 15 },
-  rowDetail: { fontSize: 12, fontVariant: ['tabular-nums'] },
-  label: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 4 },
-  rule: { height: StyleSheet.hairlineWidth, marginHorizontal: 20, marginVertical: 8 },
-  toggle: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingHorizontal: 20 },
-  loading: { alignItems: 'center', paddingVertical: 20 },
-  form: { paddingHorizontal: 20, paddingBottom: 8 },
-  input: { fontSize: 15, paddingHorizontal: 12, paddingVertical: 10 },
-  buttons: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 14 },
-  button: { paddingHorizontal: 16, paddingVertical: 9, borderWidth: StyleSheet.hairlineWidth },
-  barWrap: { position: 'absolute', left: 12, right: 12, alignItems: 'center' },
+  rowLabel: { flex: 1 },
+  rowDetail: { fontVariant: ['tabular-nums'] },
+  label: { paddingHorizontal: PAGE_INSET, paddingTop: SPACE.md, paddingBottom: SPACE.xs },
+  rule: { height: StyleSheet.hairlineWidth, marginHorizontal: PAGE_INSET, marginVertical: SPACE.sm },
+  toggle: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: ROW_MIN_HEIGHT, paddingHorizontal: PAGE_INSET },
+  toggleLabel: { flex: 1 },
+  loading: { alignItems: 'center', paddingVertical: SPACE.xl },
+  form: { paddingHorizontal: PAGE_INSET, paddingBottom: SPACE.sm, gap: SPACE.sm },
+  slug: { fontFamily: MONO, paddingHorizontal: SPACE.xs },
+  buttons: { flexDirection: 'row', justifyContent: 'flex-end', gap: SPACE.sm, marginTop: SPACE.md },
+  barWrap: { position: 'absolute', left: SPACE.md, right: SPACE.md, alignItems: 'center' },
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingLeft: 8,
-    paddingRight: 4,
+    gap: SPACE.xs,
+    paddingLeft: SPACE.sm,
+    paddingRight: SPACE.xs,
     paddingVertical: 6,
     borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: ROUND.card,
     maxWidth: '100%',
     elevation: 8,
     shadowColor: '#000',
@@ -301,8 +322,10 @@ const styles = StyleSheet.create({
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 4 },
   },
-  count: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 5 },
+  count: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 5, borderRadius: ROUND.pill },
+  countLabel: { fontVariant: ['tabular-nums'] },
   barActions: { alignItems: 'center', gap: 2 },
-  barAction: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 40, paddingHorizontal: 10 },
-  clear: { width: 36, height: 40, alignItems: 'center', justifyContent: 'center' },
+  barAction: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, alignSelf: 'center', minHeight: 40, paddingHorizontal: 10, borderRadius: ROUND.control },
+  barActionLabel: { fontWeight: '500' },
+  clear: { width: 36, height: 40, alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
 });

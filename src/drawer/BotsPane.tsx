@@ -19,9 +19,12 @@ import { useChatSelector } from '../chat/useChatSelector.ts';
 import { useGroups } from '../groups/hooks.ts';
 import type { GroupRow as GroupRowData, GroupsModel } from '../groups/model.ts';
 import type { GroupRoom } from '../groups/rooms.ts';
+import { Button } from '../components/button/index.ts';
+import { IconButton, SectionCard } from '../ui/beui/primitives.tsx';
 import { Codicon, type CodiconName } from '../ui/Codicon.tsx';
 import { GlyphSpinner } from '../ui/loaders/GlyphSpinner.tsx';
 import { DisclosureCaret } from '../ui/motion.tsx';
+import { SPACE, TOUCH, TYPE } from '../ui/native.ts';
 import { tick } from '../ui/haptics.ts';
 import { useTokens } from '../ui/tokens.ts';
 import { usePullRefresh } from '../ui/usePullRefresh.tsx';
@@ -71,10 +74,23 @@ function PanelEmpty({ icon, title, description, action }: { icon: CodiconName; t
   return (
     <View style={styles.empty} accessibilityLiveRegion="polite">
       <Codicon name={icon} size={24} color={t.uiTextQuaternary} />
-      {title ? <Text style={{ color: t.dtForeground, fontSize: 16, fontWeight: '500', opacity: 0.9 }}>{title}</Text> : null}
-      <Text style={{ color: t.uiTextTertiary, fontSize: 14, lineHeight: 20, textAlign: 'center' }}>{description}</Text>
+      {title ? <Text style={[TYPE.title, { color: t.dtForeground, opacity: 0.9, textAlign: 'center' }]}>{title}</Text> : null}
+      <Text style={[TYPE.body, { color: t.uiTextTertiary, textAlign: 'center' }]}>{description}</Text>
       {action}
     </View>
+  );
+}
+
+/**
+ * The rows of one roster section on a beUI card surface, the drawer's row-group vocabulary. The rows
+ * keep their press/long-press actions rather than a `SwipeableList` reveal: a horizontal row pan would
+ * compete with the drawer's tab-swipe gesture.
+ */
+function RowsCard({ children }: { children: ReactNode }) {
+  return (
+    <SectionCard style={styles.rowsCard}>
+      <View style={styles.rows}>{children}</View>
+    </SectionCard>
   );
 }
 
@@ -105,10 +121,10 @@ function RosterSectionHeader({ label, icon, count, open, onToggle, onActions }: 
     >
       <DisclosureCaret open={open} size={14} color={t.uiTextQuaternary} />
       <Codicon name={icon} size={14} color={t.uiTextQuaternary} />
-      <Text numberOfLines={1} style={[styles.groupLabel, styles.sectionLabel, { color: t.uiTextQuaternary }]}>
+      <Text numberOfLines={1} style={[TYPE.section, styles.sectionLabel, { color: t.uiTextTertiary }]}>
         {label}
       </Text>
-      <Text style={[styles.groupCount, { color: t.uiTextQuaternary }]}>{count}</Text>
+      <Text style={[TYPE.caption, { color: t.uiTextQuaternary }]}>{count}</Text>
     </Pressable>
   );
 }
@@ -210,16 +226,8 @@ export const BotsPane = memo(function BotsPane({ controller, groups: model, onOp
   return (
     <View style={styles.pane}>
       <View style={styles.heading}>
-        <Text style={[styles.headingLabel, { color: t.uiTextQuaternary }]}>Bots</Text>
-        <Pressable
-          onPress={onAddPress}
-          accessibilityRole="button"
-          accessibilityLabel="New bot or group chat"
-          hitSlop={4}
-          style={({ pressed }) => [styles.add, { borderRadius: t.radius.md, backgroundColor: pressed ? t.uiControlHoverBackground : 'transparent' }]}
-        >
-          <Codicon name="add" size={18} color={t.uiTextTertiary} />
-        </Pressable>
+        <Text style={[TYPE.micro, styles.headingLabel, { color: t.uiTextTertiary }]}>Bots</Text>
+        <IconButton icon="add" label="New bot or group chat" onPress={onAddPress} color={t.uiTextSecondary} />
       </View>
       <View style={styles.search}>
         <SearchField value={query} onChange={setQuery} placeholder={searchPlaceholder} rest={0.5} />
@@ -241,11 +249,11 @@ export const BotsPane = memo(function BotsPane({ controller, groups: model, onOp
         {pull.header}
         {error && !empty ? (
           <View style={[styles.stale, { backgroundColor: t.uiRowActiveBackground, borderRadius: t.radius['2xl'] }]} accessibilityLiveRegion="polite">
-            <Text style={{ flex: 1, color: t.uiTextTertiary, fontSize: 13, lineHeight: 18 }}>
+            <Text style={[TYPE.caption, { flex: 1, color: t.uiTextTertiary }]}>
               {`Roster refresh failed — showing the last good list.${gatewayUp ? '' : ' Waiting for the gateway to reconnect…'}`}
             </Text>
             <Pressable onPress={onRetryRoster} hitSlop={8} accessibilityRole="button">
-              <Text style={{ color: t.uiAccent, fontSize: 13, fontWeight: '600' }}>Retry now</Text>
+              <Text style={[TYPE.caption, { color: t.uiAccent, fontWeight: '600' }]}>Retry now</Text>
             </Pressable>
           </View>
         ) : null}
@@ -254,28 +262,24 @@ export const BotsPane = memo(function BotsPane({ controller, groups: model, onOp
 
         {error && empty ? (
           <View style={styles.unavailable}>
-            <Text style={{ color: t.uiTextTertiary, fontSize: 14, lineHeight: 20 }}>
+            <Text style={[TYPE.body, { color: t.uiTextTertiary }]}>
               {gatewayUp
                 ? `Roster unavailable: ${error}. If your gateway predates profiles.list, update Hermes and restart the gateway.`
                 : 'Waiting for the gateway connection… (remote gateways can take a few seconds; retries automatically)'}
             </Text>
-            <Pressable
-              onPress={onRetryRoster}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.retry, { backgroundColor: t.uiBgSecondary, borderRadius: t.radius['2xl'], opacity: pressed ? 0.6 : 1 }]}
-            >
-              <Text style={{ color: t.uiTextSecondary, fontSize: 14, fontWeight: '500' }}>Retry now</Text>
-            </Pressable>
+            <Button variant="secondary" size="sm" onPress={onRetryRoster}>
+              Retry now
+            </Button>
           </View>
         ) : null}
 
         {showGroupsSection ? (
           <View style={styles.groupSection}>
             <View style={styles.groupHeading}>
-              <Text style={[styles.groupLabel, { color: t.uiTextQuaternary }]}>Group chats</Text>
-              <Text style={[styles.groupCount, { color: t.uiTextQuaternary }]}>{shownGroups.length}</Text>
+              <Text style={[TYPE.section, { color: t.uiTextTertiary }]}>Group chats</Text>
+              <Text style={[TYPE.caption, { color: t.uiTextQuaternary }]}>{shownGroups.length}</Text>
             </View>
-            <View style={styles.rows}>{groupRows}</View>
+            <RowsCard>{groupRows}</RowsCard>
           </View>
         ) : null}
 
@@ -287,13 +291,9 @@ export const BotsPane = memo(function BotsPane({ controller, groups: model, onOp
             title="All bots are hidden"
             description="They keep working and retain their history."
             action={
-              <Pressable
-                onPress={() => updateFolds({ hiddenBotsOpen: true })}
-                accessibilityRole="button"
-                style={({ pressed }) => [styles.retry, { backgroundColor: t.uiBgSecondary, borderRadius: t.radius['2xl'], opacity: pressed ? 0.6 : 1 }]}
-              >
-                <Text style={{ color: t.uiTextSecondary, fontSize: 14, fontWeight: '500' }}>Show hidden bots</Text>
-              </Pressable>
+              <Button variant="secondary" size="sm" onPress={() => updateFolds({ hiddenBotsOpen: true })}>
+                Show hidden bots
+              </Button>
             }
           />
         ) : null}
@@ -314,19 +314,19 @@ export const BotsPane = memo(function BotsPane({ controller, groups: model, onOp
                     onToggle={() => updateFolds({ closedBotGroups: toggleIn(closedBotGroups, key) })}
                     onActions={section ? () => latest.current.onSectionActions(section) : undefined}
                   />
-                  {folded ? null : <View style={styles.rows}>{shownRows[index]}</View>}
+                  {folded ? null : <RowsCard>{shownRows[index]}</RowsCard>}
                 </View>
               );
             })
-          : <View style={styles.rows}>{shownRows[0]}</View>}
+          : <RowsCard>{shownRows[0]}</RowsCard>}
 
         {shownHidden.length > 0 && !showAllHidden ? (
           <View style={[styles.hidden, { borderTopColor: t.uiStrokeTertiary }]}>
             {trimmed ? (
               <View style={styles.hiddenToggle}>
                 <Codicon name="eye-closed" size={14} color={t.uiTextTertiary} />
-                <Text style={[styles.hiddenLabel, { color: t.uiTextTertiary }]}>Hidden</Text>
-                <Text style={[styles.hiddenLabel, { color: t.uiTextQuaternary }]}>{shownHidden.length}</Text>
+                <Text style={[TYPE.label, { color: t.uiTextTertiary }]}>Hidden</Text>
+                <Text style={[TYPE.caption, { color: t.uiTextQuaternary }]}>{shownHidden.length}</Text>
               </View>
             ) : (
               <Pressable
@@ -339,11 +339,11 @@ export const BotsPane = memo(function BotsPane({ controller, groups: model, onOp
                 style={({ pressed }) => [styles.hiddenToggle, { borderRadius: t.radius.md, backgroundColor: pressed ? t.uiControlHoverBackground : 'transparent' }]}
               >
                 <DisclosureCaret open={hiddenBotsOpen} size={14} color={t.uiTextTertiary} />
-                <Text style={[styles.hiddenLabel, { color: t.uiTextTertiary }]}>Hidden</Text>
-                <Text style={[styles.hiddenLabel, { color: t.uiTextQuaternary }]}>{shownHidden.length}</Text>
+                <Text style={[TYPE.label, { color: t.uiTextTertiary }]}>Hidden</Text>
+                <Text style={[TYPE.caption, { color: t.uiTextQuaternary }]}>{shownHidden.length}</Text>
               </Pressable>
             )}
-            {hiddenBotsOpen || trimmed ? <View style={styles.rows}>{hiddenRows}</View> : null}
+            {hiddenBotsOpen || trimmed ? <RowsCard>{hiddenRows}</RowsCard> : null}
           </View>
         ) : null}
       </ScrollView>
@@ -353,26 +353,22 @@ export const BotsPane = memo(function BotsPane({ controller, groups: model, onOp
 
 const styles = StyleSheet.create({
   pane: { flex: 1 },
-  heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: SIDEBAR_INSET, paddingRight: 6, paddingTop: 8, paddingBottom: 2 },
-  headingLabel: { fontSize: 12, lineHeight: 15, fontWeight: '600', letterSpacing: 1.4, textTransform: 'uppercase' },
-  add: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  search: { paddingHorizontal: SIDEBAR_INSET, paddingBottom: 6 },
+  heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: SIDEBAR_INSET, paddingRight: SPACE.xs, paddingTop: SPACE.sm, paddingBottom: 2 },
+  headingLabel: { letterSpacing: 1.4, textTransform: 'uppercase' },
+  search: { paddingHorizontal: SIDEBAR_INSET, paddingBottom: SPACE.xs },
   scroll: { flex: 1 },
-  content: { paddingHorizontal: 6, paddingBottom: 8 },
+  content: { paddingHorizontal: 6, paddingBottom: SPACE.sm },
+  rowsCard: { marginBottom: SPACE.xs },
   rows: { gap: 2 },
-  groupSection: { marginBottom: 6 },
-  groupHeading: { flexDirection: 'row', alignItems: 'baseline', gap: 6, paddingLeft: SIDEBAR_INSET - 6, paddingRight: 6, paddingTop: 6, paddingBottom: 4 },
-  groupLabel: { fontSize: 11, lineHeight: 14, fontWeight: '600', letterSpacing: 1.2, textTransform: 'uppercase' },
-  groupCount: { fontSize: 11, lineHeight: 14, fontWeight: '500' },
+  groupSection: { marginBottom: SPACE.xs },
+  groupHeading: { flexDirection: 'row', alignItems: 'baseline', gap: 6, paddingLeft: SIDEBAR_INSET - 6, paddingRight: 6, paddingTop: SPACE.xs, paddingBottom: SPACE.xs },
   userSection: { marginTop: 2 },
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32, paddingHorizontal: 10, marginBottom: 2 },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 10, marginBottom: 2 },
   sectionLabel: { flex: 1, minWidth: 0 },
-  empty: { alignItems: 'center', gap: 8, paddingHorizontal: 24, paddingVertical: 40 },
+  empty: { alignItems: 'center', gap: SPACE.sm, paddingHorizontal: 24, paddingVertical: 40 },
   loading: { alignSelf: 'center', marginVertical: 24 },
-  unavailable: { gap: 10, paddingHorizontal: 12, paddingVertical: 16 },
-  retry: { alignSelf: 'flex-start', minHeight: 40, justifyContent: 'center', paddingHorizontal: 12 },
-  stale: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 8, marginBottom: 4 },
-  hidden: { marginTop: 4, paddingTop: 4, borderTopWidth: StyleSheet.hairlineWidth },
-  hiddenToggle: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 10 },
-  hiddenLabel: { fontSize: 13, fontWeight: '500' },
+  unavailable: { gap: SPACE.sm, paddingHorizontal: SPACE.md, paddingVertical: SPACE.lg },
+  stale: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: 10, paddingVertical: SPACE.sm, marginBottom: SPACE.xs },
+  hidden: { marginTop: SPACE.xs, paddingTop: SPACE.xs, borderTopWidth: StyleSheet.hairlineWidth },
+  hiddenToggle: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: TOUCH, paddingHorizontal: 10 },
 });

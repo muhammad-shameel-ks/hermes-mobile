@@ -1,8 +1,8 @@
 /**
  * The pieces a tool row's body and header gain from the cards: the inline diff
- * a file edit carries (open by default, the desktop's `defaultOpen`), the image
- * a tool like `vision_analyze` shows, and the +/- counts beside a file edit's
- * title. MessageView's ToolRow mounts these; everything else stays its own.
+ * a file edit carries (beUI's File Diff, open by default), the image a tool like
+ * `vision_analyze` shows, and the +/- counts beside a file edit's title.
+ * MessageView's ToolRow mounts these; everything else stays its own.
  */
 
 import { memo } from 'react';
@@ -41,19 +41,13 @@ export const ToolExtras = memo(function ToolExtras({ view }: { view: ToolView })
           <MediaImage src={view.imageUrl} alt="Tool output" />
         </View>
       ) : null}
-      {view.inlineDiff ? (
-        <View style={styles.bleed}>
-          <DiffView diff={view.inlineDiff} />
-        </View>
-      ) : null}
+      {view.inlineDiff ? <DiffView diff={view.inlineDiff} /> : null}
     </>
   );
 });
 
 const styles = StyleSheet.create({
   stats: { flexDirection: 'row', gap: 4 },
-  // the tool body pads 6; tints and borders run flush to the card's edges (desktop `-mx-1.5 -mt-1.5 -mb-1.5`)
-  bleed: { marginHorizontal: -6, marginTop: -6, marginBottom: -6 },
   count: { fontFamily: MONO, fontSize: 10, fontVariant: ['tabular-nums'] },
   // desktop `max-w-72 overflow-hidden rounded-[0.25rem] border`
   image: { maxWidth: 288, borderWidth: StyleSheet.hairlineWidth, borderRadius: 4, overflow: 'hidden', paddingHorizontal: 8 },
