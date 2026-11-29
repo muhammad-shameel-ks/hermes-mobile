@@ -44,24 +44,6 @@ _Avoid_: logo, splash text
 A deliberate, recorded divergence from the desktop's rendering, carried in the parity spec rather than left implicit.
 _Avoid_: exception, workaround
 
-**beUI Native**:
-The vendored React Native component source under `src/components`, with shared files under `src/hooks`, `src/primitives` and `src/styles`. Copy-in source, not a package; do not edit it by hand.
-_Avoid_: UI kit package, component library install
-
-**Theme bridge**:
-The mapping from the resolved theme to the Uniwind CSS variables beUI components read, written for both light and dark sets when a skin or accent changes.
-_Avoid_: theme sync, CSS override
-
-**Native scale**:
-The phone's type, spacing, radius and touch constants in `src/ui/native.ts`, used by the shell, settings and chrome.
-_Avoid_: design tokens, spacing scale
-
-## Shell and navigation
-
-**Root tab**:
-One of the four primary destinations in the bottom bar - Chats, Review, Files and Settings. A pushed detail screen is not a root tab.
-_Avoid_: bottom nav item, primary tab
-
 ## Transcript and composer
 
 **Transcript**:

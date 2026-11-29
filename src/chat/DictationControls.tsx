@@ -5,7 +5,6 @@
  * aloud (`VoicePlaybackActivity`).
  */
 
-import { useEffect, useState, type ComponentType } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, type SharedValue } from 'react-native-reanimated';
 
@@ -17,7 +16,6 @@ import type { Dictation } from './dictation.ts';
 import { formatClock } from './media.ts';
 import { stopReadAloud, useReadAloud } from './readAloud.ts';
 import { GlyphSpinner } from '../ui/loaders/GlyphSpinner.tsx';
-import type { VoiceOrbProps } from '../components/voice-orb/index.ts';
 
 const BAR_WEIGHTS = [0.5, 0.78, 1, 0.78, 0.5];
 
@@ -35,7 +33,7 @@ export function MicButton({ dictation, disabled }: { dictation: Dictation; disab
       accessibilityState={{ disabled: disabled || status === 'transcribing', busy: status === 'transcribing' }}
       disabled={disabled || status === 'transcribing'}
       onPress={dictation.toggle}
-      hitSlop={6}
+      hitSlop={4}
       style={({ pressed }) => [
         styles.mic,
         { borderRadius: t.radius.full, opacity: disabled ? 0.5 : 1 },
@@ -57,19 +55,8 @@ export function MicButton({ dictation, disabled }: { dictation: Dictation; disab
 export function DictationActivity({ dictation }: { dictation: Dictation }) {
   const t = useTokens();
   const { status, partial, level, elapsedSeconds } = dictation;
-  const recording = status === 'recording';
-  // Skia loads on the first take, not on the chat's launch path.
-  const [Orb, setOrb] = useState<ComponentType<VoiceOrbProps> | null>(null);
-  useEffect(() => {
-    if (!recording || Orb) return;
-    const load = () => require('../components/voice-orb/index.ts') as { VoiceOrb: ComponentType<VoiceOrbProps> };
-    try {
-      setOrb(() => load().VoiceOrb);
-    } catch {
-      // the orb is decoration: a failed native load leaves the level row out
-    }
-  }, [recording, Orb]);
   if (status === 'idle') return null;
+  const recording = status === 'recording';
   const primary = t.dtPrimarySolid;
   return (
     <View
@@ -90,14 +77,12 @@ export function DictationActivity({ dictation }: { dictation: Dictation }) {
         </Text>
         <Text style={[styles.clock, { color: t.uiTextSecondary, fontFamily: MONO }]}>{formatClock(elapsedSeconds)}</Text>
       </View>
-      {recording && Orb ? (
-        <Orb
-          activity={level}
-          size={40}
-          colors={[t.uiAccent, t.uiTextPrimary, t.uiBgChrome]}
-          accessibilityLabel="Voice level"
-        />
-      ) : null}
+      <View accessible={false} style={styles.bars}>
+        {BAR_WEIGHTS.map((weight, index) => {
+          const height = recording ? 0.25 + Math.min(0.68, level * weight) : 0.25;
+          return <View key={index} style={[styles.bar, { height: `${height * 100}%`, opacity: recording ? 0.8 : 0.45, backgroundColor: t.uiTextPrimary }]} />;
+        })}
+      </View>
     </View>
   );
 }

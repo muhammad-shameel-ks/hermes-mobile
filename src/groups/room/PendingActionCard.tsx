@@ -1,17 +1,22 @@
 /**
  * The two pending-action cards above the composer: a command waiting on the reader's approval, and a
- * turn the driver left indeterminate after a disconnect. Built from beUI's Card and Button surfaces with
- * the native type scale; copy follows the desktop's `group.*` i18n strings.
+ * turn the driver left indeterminate after a disconnect. Mirrors ApprovalCard's surface and RequestButton
+ * so a room's approval reads the same as a chat's; copy follows the desktop's `group.*` i18n strings.
  */
 import { memo, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 
-import { Button, StatefulButton } from '../../components/button/index.ts';
-import { Card, CardContent, CardFooter, CardHeader } from '../../components/card/index.ts';
+import { RequestButton } from '../../chat/requestUi.tsx';
 import { Codicon } from '../../ui/Codicon.tsx';
-import { TYPE } from '../../ui/native.ts';
 import { MONO, useTokens, type Tokens } from '../../ui/tokens.ts';
 import type { GroupMember, PendingAction } from '../rooms.ts';
+
+const surface = (t: Tokens) => ({
+  borderRadius: t.radius.xl,
+  borderWidth: StyleSheet.hairlineWidth,
+  borderColor: t.uiStrokeSecondary,
+  backgroundColor: t.uiChatSurfaceBackground,
+});
 
 type ApprovalAction = Extract<PendingAction, { kind: 'approval' }>;
 type RetryAction = Extract<PendingAction, { kind: 'retry' }>;
@@ -41,45 +46,23 @@ function ApprovalCard({ t, action, member, busy, onApprove }: { t: Tokens; actio
   };
 
   return (
-    <Card variant="outlined" size="compact" style={styles.card}>
-      <CardHeader>
-        <View style={styles.header}>
-          <Codicon name="terminal" size={14} color={t.uiTextSecondary} />
-          {/* desktop i18n.ts group.wantsToRunCommand */}
-          <Text style={[TYPE.caption, { color: t.uiTextSecondary, flexShrink: 1 }]}>{`@${handle} wants to run a command:`}</Text>
-        </View>
-      </CardHeader>
-      <CardContent className="gap-1.5">
-        {action.command ? (
-          <Text numberOfLines={6} selectable style={[styles.command, { color: t.uiTextPrimary }]}>
-            {action.command}
-          </Text>
-        ) : null}
-        {action.description ? <Text style={[TYPE.caption, { color: t.uiTextTertiary }]}>{action.description}</Text> : null}
-      </CardContent>
-      <CardFooter className="justify-end">
-        <StatefulButton
-          variant="ghost"
-          size="sm"
-          disabled={busy}
-          state={busy && choosing === 'deny' ? 'loading' : 'idle'}
-          loadingText="Denying"
-          onPress={() => choose('deny')}
-        >
-          Deny
-        </StatefulButton>
-        <StatefulButton
-          variant="primary"
-          size="sm"
-          disabled={busy}
-          state={busy && choosing === 'once' ? 'loading' : 'idle'}
-          loadingText="Allowing"
-          onPress={() => choose('once')}
-        >
-          Allow once
-        </StatefulButton>
-      </CardFooter>
-    </Card>
+    <View style={[surface(t), styles.card]}>
+      <View style={styles.header}>
+        <Codicon name="terminal" size={14} color={t.uiTextSecondary} />
+        {/* desktop i18n.ts group.wantsToRunCommand */}
+        <Text style={[styles.headerText, { color: t.uiTextSecondary }]}>{`@${handle} wants to run a command:`}</Text>
+      </View>
+      {action.command ? (
+        <Text numberOfLines={6} selectable style={[styles.command, { color: t.uiTextPrimary }]}>
+          {action.command}
+        </Text>
+      ) : null}
+      {action.description ? <Text style={[styles.description, { color: t.uiTextTertiary }]}>{action.description}</Text> : null}
+      <View style={styles.actions}>
+        <RequestButton label="Deny" variant="text" disabled={busy} busy={busy && choosing === 'deny'} onPress={() => choose('deny')} />
+        <RequestButton label="Allow once" disabled={busy} busy={busy && choosing === 'once'} onPress={() => choose('once')} />
+      </View>
+    </View>
   );
 }
 
@@ -91,23 +74,22 @@ function RetryCard({ t, action, busy, onRetryTask }: { t: Tokens; action: RetryA
     ]);
   };
   return (
-    <Card variant="outlined" size="compact" style={styles.card}>
-      <CardContent>
-        <Text style={[TYPE.caption, { color: t.uiTextSecondary }]}>{"A bot's turn did not finish. Side effects may already have happened."}</Text>
-      </CardContent>
-      <CardFooter className="justify-end">
-        <Button variant="primary" size="sm" disabled={busy} onPress={confirm}>
-          Retry
-        </Button>
-      </CardFooter>
-    </Card>
+    <View style={[surface(t), styles.card]}>
+      <Text style={[styles.description, { color: t.uiTextSecondary }]}>{"A bot's turn did not finish. Side effects may already have happened."}</Text>
+      <View style={styles.actions}>
+        <RequestButton label="Retry" disabled={busy} onPress={confirm} />
+      </View>
+    </View>
   );
 }
 
 export const PendingActionCard = memo(PendingActionCardImpl);
 
 const styles = StyleSheet.create({
-  card: { marginTop: 8, gap: 8, paddingTop: 10, paddingBottom: 10 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  command: { fontFamily: MONO, fontSize: 12, lineHeight: 18 },
+  card: { marginTop: 8, paddingHorizontal: 10, paddingTop: 8, paddingBottom: 8 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
+  headerText: { fontSize: 12, lineHeight: 16, flexShrink: 1 },
+  command: { fontFamily: MONO, fontSize: 12, lineHeight: 12 * 1.5, marginBottom: 4 },
+  description: { fontSize: 12.5, lineHeight: 18 },
+  actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 6, marginTop: 8 },
 });

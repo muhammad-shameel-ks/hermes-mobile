@@ -12,8 +12,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Codicon } from '../ui/Codicon.tsx';
 import { useTokens } from '../ui/tokens.ts';
-import { IconButton, LargeHeader } from '../ui/beui/primitives.tsx';
-import { SPACE } from '../ui/native.ts';
 
 /** Renders one pushed route; `close` pops this entry. */
 export type OverlayRender = (close: () => void) => ReactNode;
@@ -74,43 +72,9 @@ export function OverlayProvider({ children, above }: { children: ReactNode; abov
 }
 
 /** Standard chrome for a pushed route: back chevron, title, optional trailing slot, then content. */
-export function OverlayScreen({
-  title,
-  onBack,
-  trailing,
-  largeTitle = false,
-  back = true,
-  children,
-}: {
-  title: string;
-  onBack: () => void;
-  trailing?: ReactNode;
-  /** Opt into the native large-title layout: back row above a large title. */
-  largeTitle?: boolean;
-  /** A root tab shows neither a back chevron nor a compact header. */
-  back?: boolean;
-  children: ReactNode;
-}) {
+export function OverlayScreen({ title, onBack, trailing, children }: { title: string; onBack: () => void; trailing?: ReactNode; children: ReactNode }) {
   const t = useTokens();
   const insets = useSafeAreaInsets();
-  if (largeTitle) {
-    return (
-      <View style={[styles.root, { backgroundColor: t.uiChatSurfaceBackground, paddingTop: insets.top }]}>
-        <LargeHeader
-          title={title}
-          leading={
-            back ? (
-              <View style={styles.largeBack}>
-                <IconButton icon="chevron-left" label="Back" onPress={onBack} color={t.uiTextPrimary} />
-              </View>
-            ) : undefined
-          }
-          trailing={trailing}
-        />
-        <View style={styles.body}>{children}</View>
-      </View>
-    );
-  }
   return (
     <View style={[styles.root, { backgroundColor: t.uiChatSurfaceBackground, paddingTop: insets.top }]}>
       <View style={[styles.header, { borderBottomColor: t.uiStrokeSecondary }]}>
@@ -131,7 +95,6 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   header: { height: 48, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, borderBottomWidth: StyleSheet.hairlineWidth },
   back: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  largeBack: { marginLeft: -SPACE.md },
   title: { flex: 1, fontSize: 15, fontWeight: '600' },
   trailing: { minWidth: 40, alignItems: 'flex-end', justifyContent: 'center' },
   body: { flex: 1 },

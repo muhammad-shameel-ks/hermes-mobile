@@ -15,7 +15,6 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 
-import { Loader } from '../components/loader/index.ts';
 import { Codicon, type CodiconName } from '../ui/Codicon.tsx';
 import { mixPct } from '../ui/color.ts';
 import { useTokens, type Tokens } from '../ui/tokens.ts';
@@ -23,7 +22,7 @@ import { formatElapsed } from './actionBar.ts';
 import { openEntry } from './chatSlices.ts';
 import type { ChatController, ChatSnapshot } from './controller.ts';
 import { QueuePanel, type QueueActions } from './QueuePanel.tsx';
-import { MicroButton, PendingGlyph, ROW_TEXT, StateDot, StatusRow, StatusSection } from './StatusRows.tsx';
+import { BrailleSpinner, MicroButton, PendingGlyph, ROW_TEXT, StateDot, StatusRow, StatusSection } from './StatusRows.tsx';
 import { shallowEqual } from './selector.ts';
 import { useChatSelector } from './useChatSelector.ts';
 import {
@@ -167,7 +166,7 @@ function StatusGroupSection({ group, controller, sessionKey }: { group: StatusGr
       label={groupLabel(group)}
       icon={GROUP_ICON[group.type]}
       defaultCollapsed={group.type !== 'todo'}
-      collapsedIndicator={runningTodo ? <Loader variant="ascii-braille" size={13.6} color={t.uiTextTertiary} label={STATUS_COPY.running} style={styles.loader} /> : undefined}
+      collapsedIndicator={runningTodo ? <BrailleSpinner color={t.uiTextTertiary} label={STATUS_COPY.running} /> : undefined}
     >
       {group.items.map((item, index) => (
         <ItemRow
@@ -187,13 +186,13 @@ function Leading({ item, historical, t }: { item: StatusItem; historical: boolea
   if (item.type === 'goal') {
     if (item.goalStatus === 'paused') return <Codicon name="debug-pause" size={12.8} color={mixPct(t.uiTextTertiary, 0.9, 'transparent')} />;
     if (item.goalStatus === 'done') return <Codicon name="pass-filled" size={12.8} color={t.uiSuccess} />;
-    return <Loader variant="ascii-braille" size={13.6} color={t.uiSuccess} label={STATUS_COPY.running} style={styles.loader} />;
+    return <BrailleSpinner color={t.uiSuccess} label={STATUS_COPY.running} size={13.6} />;
   }
   if (item.todoStatus === 'pending' || (historical && item.todoStatus === 'in_progress')) return <PendingGlyph color={t.uiTextTertiary} />;
   if (item.todoStatus && item.todoStatus !== 'in_progress') {
     return item.todoStatus === 'completed' ? <Codicon name="pass-filled" size={12.8} color={t.uiSuccess} /> : <Codicon name="circle-slash" size={12.8} color={t.uiTextQuaternary} />;
   }
-  if (item.state === 'running') return <Loader variant="ascii-braille" size={13.6} color={t.uiTextTertiary} label={STATUS_COPY.running} style={styles.loader} />;
+  if (item.state === 'running') return <BrailleSpinner color={t.uiTextTertiary} label={STATUS_COPY.running} size={13.6} />;
   return <StateDot color={item.state === 'failed' ? t.dtDestructive : t.uiSuccess} />;
 }
 
@@ -248,7 +247,7 @@ function SubagentSection({ controller, sessionKey, status }: { controller: ChatC
   const spinnerLabel = running ? STATUS_COPY.running : STATUS_COPY.queued;
 
   return (
-    <StatusSection label={STATUS_COPY.subagents(live.length)} icon="agent" collapsedIndicator={<Loader variant="ascii-braille" size={13.6} color={t.uiPurple} label={spinnerLabel} style={styles.loader} />}>
+    <StatusSection label={STATUS_COPY.subagents(live.length)} icon="agent" collapsedIndicator={<BrailleSpinner color={t.uiPurple} label={spinnerLabel} />}>
       <ScrollView style={{ maxHeight: height * 0.25 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
         {live.map((item) => (
           <SubagentRow key={item.id} item={item} now={now} selected={selected === item.id} onToggle={() => setSelected(selected === item.id ? null : item.id)} />
@@ -266,7 +265,7 @@ function SubagentRow({ item, now, selected, onToggle }: { item: Subagent; now: n
     <StatusRow
       expanded={selected}
       onActivate={onToggle}
-      leading={<Loader variant="ascii-braille" size={13.6} color={t.uiPurple} label={item.status === 'queued' ? STATUS_COPY.queued : STATUS_COPY.running} style={styles.loader} />}
+      leading={<BrailleSpinner color={t.uiPurple} label={item.status === 'queued' ? STATUS_COPY.queued : STATUS_COPY.running} size={13.6} />}
       trailing={
         <Text allowFontScaling={false} style={[styles.timer, { color: mixPct(t.uiAccent, 0.55, 'transparent') }]}>
           {formatElapsed(seconds)}
@@ -336,7 +335,6 @@ const styles = StyleSheet.create({
   wrapFolded: { paddingBottom: 8 },
   clip: { overflow: 'hidden' },
   card: { borderWidth: 1, borderBottomWidth: 0, overflow: 'hidden' },
-  loader: { alignSelf: 'center' },
   handle: { position: 'absolute', top: 0, left: '50%', marginLeft: -36, width: 72, height: 16, alignItems: 'center', justifyContent: 'center' },
   rowText: { flexShrink: 1, flexGrow: 1, fontSize: ROW_TEXT, lineHeight: 16 },
   meta: { flexShrink: 0, maxWidth: '45%', fontSize: 9.9, lineHeight: 16 },

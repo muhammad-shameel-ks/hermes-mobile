@@ -14,11 +14,10 @@ import app from '../../app.json';
 import manifest from '../../vendor/hermes-shared/MANIFEST.json';
 import { probeGateway } from '../gateway/status.ts';
 import UpdatesSection from '../updates/UpdatesSection.tsx';
-import { SPACE, TYPE } from '../ui/native.ts';
 import { useTokens } from '../ui/tokens.ts';
 import { aboutRows, buildIdentity, REPO_COMMIT_URL, shortVersion } from './about.ts';
 import { useSettings } from './context.tsx';
-import { DetailRow, SettingsContent, SettingsSection } from './primitives.tsx';
+import { DetailRow, SettingsContent } from './primitives.tsx';
 
 /** desktop `updates.appName` / `updates.version` */
 const APP_NAME = 'Hermes';
@@ -38,19 +37,14 @@ export default function AboutSection() {
 
   const identity = buildIdentity(app.expo.version, manifest, serverVersion);
   const rows = aboutRows(identity);
-  const build = identity.commit ? identity.commit.slice(0, 7) : 'dev';
 
   return (
     <SettingsContent>
       <View style={styles.hero}>
-        <Text accessibilityRole="header" style={[TYPE.title, { color: t.uiTextPrimary }]}>
-          {APP_NAME}
-        </Text>
-        <Text style={[TYPE.caption, { color: t.uiTextTertiary, marginTop: SPACE.xs }]}>
-          {`Version ${shortVersion(identity.appVersion)}`}
-        </Text>
+        <Text style={{ color: t.uiTextPrimary, fontSize: 18, fontWeight: '600', letterSpacing: -0.2 }}>{APP_NAME}</Text>
+        <Text style={{ color: t.uiTextTertiary, fontSize: 12, marginTop: 4 }}>{`Version ${shortVersion(identity.appVersion)}`}</Text>
       </View>
-      <SettingsSection title="Version details">
+      <View style={[styles.details, { borderColor: t.uiStrokeSecondary, backgroundColor: t.uiBgCard, borderRadius: t.radius['3xl'] }]}>
         {rows.map((row) => (
           <DetailRow
             key={row.label}
@@ -58,14 +52,16 @@ export default function AboutSection() {
             onPress={row.label === 'Hermes commit' && identity.commit ? () => void Linking.openURL(`${REPO_COMMIT_URL}${identity.commit}`) : undefined}
           />
         ))}
-      </SettingsSection>
-      <UpdatesSection />
-      <Text style={[TYPE.caption, styles.footer, { color: t.uiTextTertiary }]}>{`${APP_NAME} · Version ${shortVersion(identity.appVersion)} · Build ${build}`}</Text>
+      </View>
+      <View style={styles.updates}>
+        <UpdatesSection />
+      </View>
     </SettingsContent>
   );
 }
 
 const styles = StyleSheet.create({
-  hero: { alignItems: 'center', paddingTop: SPACE.xxl, paddingBottom: SPACE.lg },
-  footer: { textAlign: 'center', marginTop: SPACE.xxl },
+  hero: { alignItems: 'center', paddingTop: 24, paddingBottom: 16 },
+  details: { borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 8 },
+  updates: { marginTop: 24 },
 });

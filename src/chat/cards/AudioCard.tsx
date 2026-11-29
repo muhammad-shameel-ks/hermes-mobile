@@ -1,8 +1,7 @@
 /**
- * Inline audio (expo-audio) as a native voice note: a round play/pause button,
- * a seekable waveform whose played bars take the accent, and the elapsed and
- * total time underneath. The browser's `<audio controls>` has no RN equivalent,
- * so this is the same panel read as a message attachment.
+ * Inline audio (expo-audio). The desktop leans on the browser's `<audio
+ * controls>`; RN has no native control strip, so this is a quiet one in the
+ * same bordered panel: play and pause, a seekable track, elapsed and total.
  */
 
 import { memo, useEffect, useMemo, useState } from 'react';
@@ -16,28 +15,12 @@ import type { PlaybackSource } from '../mediaResolver.ts';
 import { FileCard } from './FileCard.tsx';
 import { usePlaybackSource } from './useMedia.ts';
 
-const BARS = 44;
-const WAVE_HEIGHT = 34;
-const SEEK_STEP = 10;
-
-/** stable pseudo-random bar heights for one source, so the waveform never reshuffles on a re-render */
-function barHeights(seed: string, count: number): number[] {
-  let state = 0x811c9dc5;
-  for (let index = 0; index < seed.length; index += 1) state = Math.imul(state ^ seed.charCodeAt(index), 0x01000193) >>> 0;
-  const random = () => {
-    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-    return state / 0x100000000;
-  };
-  return Array.from({ length: count }, () => 0.22 + random() * 0.78);
-}
-
-function Controls({ source, name }: { source: PlaybackSource; name: string }) {
+function Controls({ source }: { source: PlaybackSource }) {
   const t = useTokens();
   const audio = useMemo(() => ({ uri: source.uri, headers: source.headers }), [source.uri, source.headers]);
   const player = useAudioPlayer(audio);
   const status = useAudioPlayerStatus(player);
   const [track, setTrack] = useState(0);
-  const bars = useMemo(() => barHeights(source.uri, BARS), [source.uri]);
 
   useEffect(() => {
     if (status.didJustFinish) {
@@ -45,67 +28,36 @@ function Controls({ source, name }: { source: PlaybackSource; name: string }) {
     }
   }, [status.didJustFinish, player]);
 
-  const progress = status.duration > 0 ? Math.min(1, Math.max(0, status.currentTime / status.duration)) : 0;
-  const played = Math.round(progress * BARS);
+  const progress = status.duration > 0 ? Math.min(1, status.currentTime / status.duration) : 0;
   const toggle = () => (status.playing ? player.pause() : player.play());
-  const seekTo = (seconds: number) => {
-    if (status.duration > 0) void player.seekTo(Math.min(status.duration, Math.max(0, seconds)));
-  };
-  const seekAt = (x: number) => {
-    if (track > 0) seekTo((Math.min(1, Math.max(0, x / track))) * status.duration);
-  };
 
   return (
-    <View style={styles.note}>
+    <View style={styles.controls}>
       <Pressable
         onPress={toggle}
         hitSlop={6}
         accessibilityRole="button"
         accessibilityLabel={status.playing ? 'Pause' : 'Play'}
-        style={[styles.button, { backgroundColor: t.uiAccent }]}
+        style={[styles.button, { backgroundColor: t.uiBgSecondary }]}
       >
-        <Codicon name={status.playing ? 'debug-pause' : 'play'} size={18} color={t.dtBackground} />
+        <Codicon name={status.playing ? 'debug-pause' : 'play'} size={14} color={t.uiTextPrimary} />
       </Pressable>
-      <View style={styles.body}>
-        <Pressable
-          onLayout={(event) => setTrack(event.nativeEvent.layout.width)}
-          onPress={(event) => seekAt(event.nativeEvent.locationX)}
-          accessibilityRole="adjustable"
-          accessibilityLabel="Seek"
-          accessibilityValue={{ min: 0, max: Math.round(status.duration), now: Math.round(status.currentTime) }}
-          accessibilityActions={[
-            { name: 'increment', label: 'Seek forward' },
-            { name: 'decrement', label: 'Seek backward' },
-          ]}
-          onAccessibilityAction={(event) =>
-            seekTo(status.currentTime + (event.nativeEvent.actionName === 'increment' ? SEEK_STEP : -SEEK_STEP))
-          }
-          style={styles.waveHit}
-        >
-          <View style={styles.wave}>
-            {bars.map((height, index) => (
-              <View
-                key={index}
-                style={[
-                  styles.bar,
-                  {
-                    height: Math.max(3, height * WAVE_HEIGHT),
-                    backgroundColor: index < played ? t.uiAccent : t.uiTextQuaternary,
-                  },
-                ]}
-              />
-            ))}
-          </View>
-        </Pressable>
-        <View style={styles.meta}>
-          <Text numberOfLines={1} style={{ flex: 1, color: t.uiTextSecondary, fontSize: t.type.caption }}>
-            {name}
-          </Text>
-          <Text style={{ color: t.uiTextTertiary, fontSize: t.type.tool, fontVariant: ['tabular-nums'] }}>
-            {formatClock(status.currentTime)} / {formatClock(status.duration)}
-          </Text>
+      <Pressable
+        onLayout={(event) => setTrack(event.nativeEvent.layout.width)}
+        onPress={(event) => {
+          if (track > 0 && status.duration > 0) void player.seekTo((event.nativeEvent.locationX / track) * status.duration);
+        }}
+        accessibilityRole="adjustable"
+        accessibilityLabel="Seek"
+        style={styles.trackHit}
+      >
+        <View style={[styles.track, { backgroundColor: t.uiBgPrimary }]}>
+          <View style={[styles.fill, { width: `${progress * 100}%`, backgroundColor: t.uiAccent }]} />
         </View>
-      </View>
+      </Pressable>
+      <Text style={{ color: t.uiTextTertiary, fontSize: t.type.tool, fontVariant: ['tabular-nums'] }}>
+        {formatClock(status.currentTime)} / {formatClock(status.duration)}
+      </Text>
     </View>
   );
 }
@@ -119,15 +71,13 @@ function AudioCardImpl({ path }: { path: string }) {
 
   return (
     <View style={[styles.panel, { borderColor: t.uiStrokeTertiary, backgroundColor: t.uiBgTertiary, borderRadius: t.radius['3xl'] }]}>
+      <Text numberOfLines={1} style={[styles.name, { color: t.uiTextSecondary, fontSize: t.type.caption }]}>
+        {name}
+      </Text>
       {source.status === 'ready' ? (
-        <Controls source={source.value} name={name} />
+        <Controls source={source.value} />
       ) : (
-        <>
-          <Text numberOfLines={1} style={[styles.name, { color: t.uiTextSecondary, fontSize: t.type.caption }]}>
-            {name}
-          </Text>
-          <Text style={{ color: t.uiTextTertiary, fontSize: t.type.caption }}>{`Loading ${name}…`}</Text>
-        </>
+        <Text style={{ color: t.uiTextTertiary, fontSize: t.type.caption }}>{`Loading ${name}…`}</Text>
       )}
     </View>
   );
@@ -137,12 +87,10 @@ export const AudioCard = memo(AudioCardImpl);
 
 const styles = StyleSheet.create({
   panel: { borderWidth: StyleSheet.hairlineWidth, padding: 12, marginVertical: 8, maxWidth: 448 },
-  name: { fontWeight: '500', marginBottom: 6 },
-  note: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  button: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  body: { flex: 1, minWidth: 0 },
-  waveHit: { height: WAVE_HEIGHT, justifyContent: 'center' },
-  wave: { flexDirection: 'row', alignItems: 'center', gap: 2, height: WAVE_HEIGHT },
-  bar: { flex: 1, minWidth: 2, borderRadius: 2 },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
+  name: { fontWeight: '500', marginBottom: 8 },
+  controls: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  button: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  trackHit: { flex: 1, height: 32, justifyContent: 'center' },
+  track: { height: 4, borderRadius: 2, overflow: 'hidden' },
+  fill: { height: 4, borderRadius: 2 },
 });

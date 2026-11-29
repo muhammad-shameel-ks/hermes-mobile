@@ -3,22 +3,23 @@
  * pill pulling older history in, and the pending-action cards plus the quiet "room is working" row at the
  * tail - exactly where TranscriptPane docks its own ShowEarlier header and PendingApprovals footer.
  *
- * beUI's MessageScroller is the only scroll authority: following the tail, the jump pill and the top fade
- * are its, and pull-to-refresh and the show-earlier header feed into the same scroll view.
+ * Stick-to-bottom is hand-rolled rather than assistant-ui's: a plain FlatList has no per-row cell
+ * measuring to reuse, so this only tracks whether the reader is near the tail and chases it from there.
  */
-import { memo, useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
+import { FlatList, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import type { Bot } from '../../bots/roster.ts';
-import { Loader } from '../../components/loader/index.ts';
-import { MessageGroup } from '../../components/message/index.ts';
-import { MessageScroller } from '../../components/message-scroller/index.ts';
 import { usePullRefresh } from '../../ui/usePullRefresh.tsx';
+import { ScrollToBottomButton } from '../../chat/ScrollToBottomButton.tsx';
 import { ShowEarlier } from '../../chat/ShowEarlier.tsx';
+import { GlyphSpinner } from '../../ui/loaders/GlyphSpinner.tsx';
 import { useTokens } from '../../ui/tokens.ts';
 import { buildTimeline, type GroupMember, type PendingAction, type TimelineRow } from '../rooms.ts';
 import type { RoomEvent } from '../../../vendor/hermes-shared/src/gateway-contract.generated.ts';
 import { PendingActionCard } from './PendingActionCard.tsx';
 import { RoomMessageRow } from './RoomMessage.tsx';
+/** within this of the tail the reader is "at the bottom": new rows still scroll into view */
+const NEAR_BOTTOM_PX = 72;
 
 type Entry = { row: TimelineRow; continued: boolean };
 
@@ -34,6 +35,8 @@ function decorate(rows: readonly TimelineRow[]): Entry[] {
   }
   return out;
 }
+
+const keyExtractor = (entry: Entry) => entry.row.key;
 
 type Props = {
   events: readonly RoomEvent[];
@@ -58,6 +61,63 @@ function RoomTimelineImpl({ events, members, roster, loadImage, more, loadingEar
   const rows = useMemo(() => buildTimeline(events, members), [events, members]);
   const entries = useMemo(() => decorate(rows), [rows]);
 
+  const listRef = useRef<FlatList<Entry>>(null);
+  const nearBottom = useRef(true);
+  const everLaid = useRef(false);
+  const baseline = useRef(entries.length);
+  const [jumpVisible, setJumpVisible] = useState(false);
+  const [jumpCount, setJumpCount] = useState(0);
+
+  const renderItem = useCallback(
+    ({ item }: { item: Entry }) => <RoomMessageRow row={item.row} continued={item.continued} members={members} roster={roster} loadImage={loadImage} />,
+    [members, roster, loadImage],
+  );
+
+  const onScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      pull.track(event);
+      const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+      const distance = contentSize.height - contentOffset.y - layoutMeasurement.height;
+      const atBottom = distance < NEAR_BOTTOM_PX;
+      if (atBottom === nearBottom.current) return;
+      nearBottom.current = atBottom;
+      if (atBottom) {
+        setJumpVisible(false);
+        setJumpCount(0);
+      } else {
+        baseline.current = entries.length;
+        setJumpVisible(true);
+      }
+    },
+    [entries.length, pull],
+  );
+
+  const onContentSizeChange = useCallback(() => {
+    if (!everLaid.current) {
+      everLaid.current = true;
+      listRef.current?.scrollToEnd({ animated: false });
+      return;
+    }
+    if (nearBottom.current) {
+      listRef.current?.scrollToEnd({ animated: true });
+      return;
+    }
+    const added = entries.length - baseline.current;
+    setJumpCount((count) => (count === added ? count : added));
+  }, [entries.length]);
+
+  const toBottom = useCallback(() => {
+    nearBottom.current = true;
+    setJumpVisible(false);
+    setJumpCount(0);
+    listRef.current?.scrollToEnd({ animated: true });
+  }, []);
+
+  // the cards and the working row are measured after the rows around them; keep the tail in view as they settle
+  const chaseFooter = useCallback(() => {
+    if (nearBottom.current) listRef.current?.scrollToEnd({ animated: false });
+  }, []);
+
   const header = useMemo(
     () => (
       <>
@@ -73,50 +133,47 @@ function RoomTimelineImpl({ events, members, roster, loadImage, more, loadingEar
   const footer = useMemo(() => {
     if (pending.length === 0 && !showWorking) return null;
     return (
-      <View style={styles.footer}>
+      <View style={styles.footer} onLayout={chaseFooter}>
         {pending.map((action) => (
           <PendingActionCard key={action.key} action={action} members={members} busy={busy} onApprove={onApprove} onRetryTask={onRetryTask} />
         ))}
         {showWorking ? (
           <View style={styles.working}>
-            <Loader size={12} color={t.uiTextTertiary} label="The room is working" />
+            <GlyphSpinner size={12} color={t.uiTextTertiary} />
             <Text style={[styles.workingText, { color: t.uiTextTertiary }]}>{'The room is working…'}</Text>
           </View>
         ) : null}
       </View>
     );
-  }, [pending, members, busy, onApprove, onRetryTask, showWorking, t]);
+  }, [pending, members, busy, onApprove, onRetryTask, showWorking, t, chaseFooter]);
 
   return (
-    <MessageScroller
-      label="Room conversation"
-      busy={working}
-      messageCount={entries.length}
-      followOutput
-      followThreshold={56}
-      fadeTop
-      fadeColor={t.uiChatSurfaceBackground}
-      contentContainerStyle={styles.content}
-      keyboardDismissMode="interactive"
-      keyboardShouldPersistTaps="handled"
-      refreshControl={pull.refreshControl}
-      onScroll={pull.track}
-      scrollEventThrottle={16}
-    >
-      {header}
-      <MessageGroup spacing="compact">
-        {entries.map((entry) => (
-          <RoomMessageRow key={entry.row.key} row={entry.row} continued={entry.continued} members={members} roster={roster} loadImage={loadImage} />
-        ))}
-      </MessageGroup>
-      {footer}
-    </MessageScroller>
+    <View style={styles.flex}>
+      <FlatList
+        ref={listRef}
+        data={entries}
+        keyExtractor={keyExtractor}
+        renderItem={renderItem}
+        onScroll={onScroll}
+        scrollEventThrottle={16}
+        onContentSizeChange={onContentSizeChange}
+        maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+        contentContainerStyle={styles.content}
+        keyboardDismissMode="interactive"
+        keyboardShouldPersistTaps="handled"
+        ListHeaderComponent={header}
+        ListFooterComponent={footer}
+        refreshControl={pull.refreshControl}
+      />
+      <ScrollToBottomButton visible={jumpVisible} count={jumpCount} onPress={toBottom} />
+    </View>
   );
 }
 
 export const RoomTimeline = memo(RoomTimelineImpl);
 
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
   content: { paddingTop: 10, paddingBottom: 10 },
   footer: { paddingHorizontal: 20 },
   working: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 6 },

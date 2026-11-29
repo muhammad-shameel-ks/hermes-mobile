@@ -11,10 +11,9 @@ import { useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Loader } from '../components/loader/index.ts';
 import { Codicon } from '../ui/Codicon.tsx';
+import { GlyphSpinner } from '../ui/loaders/GlyphSpinner.tsx';
 import { tick } from '../ui/haptics.ts';
-import { TYPE } from '../ui/native.ts';
 import type { Tokens } from '../ui/tokens.ts';
 import type { GatewayHealth, HealthTone } from './backendHealth.ts';
 import type { BackendAnchor } from './BackendPopover.tsx';
@@ -59,7 +58,7 @@ export function ChatStatusRow({ t, health, profileLabel, botChat, backendOpen, o
         style={({ pressed }) => [styles.statusItem, pressed && { backgroundColor: t.uiControlHoverBackground }]}
       >
         <Codicon name="account" size={12} color={t.uiTextTertiary} />
-        <Text style={[TYPE.micro, { color: t.uiTextTertiary, maxWidth: 160 }]} numberOfLines={1}>
+        <Text style={[styles.statusText, { color: t.uiTextTertiary, maxWidth: 160 }]} numberOfLines={1}>
           {profileLabel}
         </Text>
         <Codicon name="chevron-down" size={14} color={t.uiTextTertiary} style={{ opacity: 0.6 }} />
@@ -80,12 +79,12 @@ export function ChatStatusRow({ t, health, profileLabel, botChat, backendOpen, o
         style={({ pressed }) => [styles.statusItem, (pressed || backendOpen) && { backgroundColor: t.uiControlHoverBackground }]}
       >
         {health.icon === 'spinner' ? (
-          <Loader variant="spinner" size={12} color={color} label={health.detail} style={styles.loader} />
+          <GlyphSpinner size={12} color={color} label={health.detail} />
         ) : (
           <Codicon name={health.icon === 'pulse' ? 'pulse' : 'warning'} size={12} color={color} />
         )}
-        <Text style={[TYPE.micro, { color }]}>{health.label}</Text>
-        <Text style={[TYPE.micro, { color: t.uiTextQuaternary }]}>{health.detail}</Text>
+        <Text style={[styles.statusText, { color }]}>{health.label}</Text>
+        <Text style={[styles.statusText, { color: t.uiTextQuaternary }]}>{health.detail}</Text>
       </Pressable>
     </View>
   );
@@ -94,5 +93,5 @@ export function ChatStatusRow({ t, health, profileLabel, botChat, backendOpen, o
 const styles = StyleSheet.create({
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 12, minHeight: 20 },
   statusItem: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 20, paddingHorizontal: 6 },
-  loader: { alignSelf: 'center' },
+  statusText: { fontSize: 11 },
 });

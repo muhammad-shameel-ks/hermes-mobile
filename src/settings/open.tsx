@@ -18,7 +18,7 @@ export const sectionRoute = (section: { key: string; title: string; render: () =
   [
     `${SETTINGS_OVERLAY_KEY}:${section.key}`,
     (close: () => void) => (
-      <OverlayScreen title={section.title} onBack={close} largeTitle>
+      <OverlayScreen title={section.title} onBack={close}>
         {section.render()}
       </OverlayScreen>
     ),
@@ -37,6 +37,5 @@ export function openSettingsSection(overlay: Pick<OverlayApi, 'push'>, key: stri
   const { SETTINGS_SECTIONS } = require('./sections.ts') as typeof import('./sections.ts');
   const section = SETTINGS_SECTIONS.find((entry) => entry.key === key);
   pushSettings(overlay);
-  if (section?.standalone) pushCapabilities(overlay);
-  else if (section) overlay.push(...sectionRoute(section));
+  if (section) overlay.push(...sectionRoute(section));
 }

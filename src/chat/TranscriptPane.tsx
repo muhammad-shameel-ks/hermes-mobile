@@ -1,19 +1,18 @@
 /**
- * The transcript: beUI's MessageScroller over the open chat's messages, the empty and loading states
- * and the rows. It owns the only per-token subscription in the chat screen - the open transcript - so
- * everything around it (app bar, composer, status stack, sheets) stays still while a turn streams.
+ * The transcript: assistant-ui's FlatList over the open chat's messages, the empty and loading states, the
+ * jump-to-bottom pill and the rows. It owns the only per-token subscription in the chat screen - the
+ * open transcript - so everything around it (app bar, composer, status stack, sheets) stays still while
+ * a turn streams.
  *
  * Each row is `ChatRow`, a memoised component keyed by message id that reads its view from
- * `TranscriptRows` and re-renders only when that view moved. The scroller is the only scroll
- * authority: following, the jump pill and the top fade are its, and pull-to-refresh and the
- * show-earlier header feed into the same scroll view.
+ * `TranscriptRows` and re-renders only when that view moved. The list's render function is a module
+ * constant, so assistant-ui's per-index cells and RN's CellRenderer skip every row a token did not touch.
  */
 
 import { createContext, memo, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { AssistantRuntimeProvider, ThreadPrimitive, useExternalStoreRuntime, type AppendMessage, type ThreadMessageLike } from '@assistant-ui/react-native';
 
-import { MessageGroup } from '../components/message/index.ts';
-import { MessageScroller } from '../components/message-scroller/index.ts';
 import { BotAvatar } from '../bots/BotAvatar.tsx';
 import { BOT_CHAT_EMPTY, type Bot } from '../bots/roster.ts';
 import { ThreadLoader } from '../ui/loaders/presets.tsx';
@@ -26,18 +25,36 @@ import { openTranscript, type ChatMeta } from './chatSlices.ts';
 import type { ChatController } from './controller.ts';
 import { introBody } from './intro.ts';
 import { MessageView } from './MessageView.tsx';
+import { OwnSwipe } from './OwnSwipe.tsx';
 import { RequestsProvider } from './RequestsProvider.tsx';
+import { ScrollToBottomButton } from './ScrollToBottomButton.tsx';
 import { ShowEarlier } from './ShowEarlier.tsx';
 import { nextSeen, type Seen } from './switchTransition.ts';
 import type { Message } from './transcript.ts';
 import { TranscriptRows } from './transcriptRows.ts';
 import { TurnActivity, TurnActivityContext, useTailStore } from './TurnActivity.tsx';
 import { useChatSelector } from './useChatSelector.ts';
+import { useJumpToBottom } from './useJumpToBottom.tsx';
 
 export const SIDE_INSET = 24;
 const WORDMARK = 'HERMES AGENT';
 const BOT_FACE = 96;
 const BOT_FACE_GAP = 16;
+
+function convertMessage(message: Message): ThreadMessageLike {
+  const text = message.parts.map((part) => (part.kind === 'text' ? part.text : '')).join('\n');
+  const base = { id: message.id, role: message.role, content: [{ type: 'text' as const, text }] };
+  if (message.role !== 'assistant') return base;
+  const status: ThreadMessageLike['status'] =
+    message.status === 'streaming'
+      ? { type: 'running' }
+      : message.status === 'error'
+        ? { type: 'incomplete', reason: 'error' }
+        : message.status === 'interrupted'
+          ? { type: 'incomplete', reason: 'cancelled' }
+          : { type: 'complete', reason: 'stop' };
+  return { ...base, status };
+}
 
 const RowsContext = createContext<TranscriptRows>(new TranscriptRows());
 
@@ -52,6 +69,8 @@ const ChatRow = memo(function ChatRow({ id }: { id: string }) {
     </View>
   );
 });
+
+const renderRow = ({ message }: { message: { id: string } }) => <ChatRow id={message.id} />;
 
 type Props = {
   controller: ChatController;
@@ -84,8 +103,21 @@ export const TranscriptPane = memo(function TranscriptPane({ controller, meta, b
   rows.sync(messages, running);
   useLayoutEffect(() => rows.flush());
 
+  const onNew = useCallback(
+    async (append: AppendMessage) => {
+      const text = append.content.map((part) => (part.type === 'text' ? part.text : '')).join('\n');
+      await controller.send(text);
+    },
+    [controller],
+  );
+  // one adapter object per (messages, running): a re-render for any other reason leaves the runtime untouched
+  const adapter = useMemo(() => ({ messages, isRunning: running, convertMessage, onNew }), [messages, running, onNew]);
+  const runtime = useExternalStoreRuntime(adapter);
+  const jump = useJumpToBottom(meta.key, messages, running);
   const epoch = useSwitchEpoch(meta.key, messages);
   const tail = useTailStore(messages, running, wait);
+  const { anchorMinHeight } = jump;
+  const listContent = useMemo(() => (anchorMinHeight === null ? styles.listContent : [styles.listContent, { minHeight: anchorMinHeight }]), [anchorMinHeight]);
 
   const { key, historyMore, loadingEarlier, loading } = meta;
   const showEarlier = useCallback(() => void controller.showEarlier(key), [controller, key]);
@@ -117,42 +149,64 @@ export const TranscriptPane = memo(function TranscriptPane({ controller, meta, b
   );
 
   return (
-    <RequestsProvider controller={controller}>
-      <TurnActivityContext.Provider value={tail}>
-        <SwitchFade epoch={epoch} style={styles.body}>
-          {messages.length === 0 ? (
-            <EmptyState meta={meta} bot={bot} opening={opening} personality={personality} loadImage={controller.avatarDataFn} />
-          ) : (
-            <Reveal style={styles.list}>
-              <RowsContext.Provider value={rows}>
-                  <MessageScroller
-                    key={epoch}
-                    busy={running}
-                    messageCount={messages.length}
-                    followOutput
-                    followThreshold={56}
-                    fadeTop
-                    contentContainerStyle={styles.listContent}
-                    keyboardDismissMode="interactive"
-                    keyboardShouldPersistTaps="handled"
-                    refreshControl={pull.refreshControl}
-                    onScroll={(event) => pull.track(event)}
-                    scrollEventThrottle={16}
-                  >
-                    {header}
-                    <MessageGroup spacing="compact">
-                      {messages.map((message) => (
-                        <ChatRow key={message.id} id={message.id} />
-                      ))}
-                    </MessageGroup>
-                    {footer}
-                  </MessageScroller>
-              </RowsContext.Provider>
-            </Reveal>
-          )}
-        </SwitchFade>
-      </TurnActivityContext.Provider>
-    </RequestsProvider>
+    <AssistantRuntimeProvider runtime={runtime}>
+      <RequestsProvider controller={controller}>
+        <TurnActivityContext.Provider value={tail}>
+          <SwitchFade epoch={epoch} style={styles.body}>
+            {messages.length === 0 ? (
+              <EmptyState meta={meta} bot={bot} opening={opening} personality={personality} loadImage={controller.avatarDataFn} />
+            ) : (
+              <Reveal style={styles.list}>
+                <RowsContext.Provider value={rows}>
+                  <OwnSwipe>
+                    <ThreadPrimitive.MessagesFlatList
+                      ref={jump.listRef}
+                      style={styles.list}
+                      contentContainerStyle={listContent}
+                      keyboardDismissMode="interactive"
+                      keyboardShouldPersistTaps="handled"
+                      CellRendererComponent={jump.Cell}
+                      onScroll={(event) => {
+                        pull.track(event);
+                        jump.onScroll(event);
+                      }}
+                      onScrollBeginDrag={jump.onDragStart}
+                      onScrollEndDrag={jump.onDragEnd}
+                      onMomentumScrollBegin={jump.onFlingStart}
+                      onMomentumScrollEnd={jump.onFlingEnd}
+                      onContentSizeChange={jump.onContentSize}
+                      onLayout={jump.onLayout}
+                      onTouchStart={jump.onTouchStart}
+                      onTouchEnd={jump.onTouchEnd}
+                      onTouchCancel={jump.onTouchEnd}
+                      // following a streaming reply is useJumpToBottom's; assistant-ui's own follow can yank a reader mid-drag,
+                      // and a send lifts the reader's message to the top instead of jumping to the bottom when the run starts.
+                      // Its initialize and thread-switch jumps are off too: they land on the bottom of the first rendered
+                      // batch, which is the middle of a long thread, and fight the placement the hook does.
+                      autoScroll={false}
+                      scrollToBottomOnRunStart={false}
+                      scrollToBottomOnInitialize={false}
+                      scrollToBottomOnThreadSwitch={false}
+                      ListHeaderComponent={header}
+                      ListFooterComponent={footer}
+                      refreshControl={pull.refreshControl}
+                      scrollEventThrottle={16}
+                      // a chat opens by placing the list on its newest message; the fewer, larger batches the list
+                      // lays out on the way there, the fewer visible steps it takes (see OPEN_PIN_MS)
+                      initialNumToRender={16}
+                      maxToRenderPerBatch={20}
+                    >
+                      {renderRow}
+                    </ThreadPrimitive.MessagesFlatList>
+                  </OwnSwipe>
+                </RowsContext.Provider>
+                <ScrollToBottomButton visible={jump.visible} count={jump.count} onPress={jump.toBottom} />
+              </Reveal>
+            )}
+          </SwitchFade>
+        </TurnActivityContext.Provider>
+      </RequestsProvider>
+    </AssistantRuntimeProvider>
   );
 });
 
@@ -217,7 +271,7 @@ const styles = StyleSheet.create({
   body: { flex: 1 },
   list: { flex: 1 },
   listContent: { paddingTop: 16, paddingBottom: 8 },
-  row: { paddingHorizontal: SIDE_INSET, paddingVertical: 3 },
+  row: { paddingHorizontal: SIDE_INSET, paddingVertical: 6 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, paddingBottom: 48 },
   intro: { paddingHorizontal: SIDE_INSET, paddingBottom: 24 },
   wordmark: { marginHorizontal: 8, marginBottom: 4 },

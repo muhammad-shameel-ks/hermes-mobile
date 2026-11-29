@@ -7,17 +7,12 @@
  */
 
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import { OverlayScreen } from '../app/overlay.tsx';
-import { Alert, AlertContent, AlertDescription, AlertIcon } from '../components/alert/index.ts';
-import { StatefulButton } from '../components/button/index.ts';
-import { Input } from '../components/input/index.ts';
-import { Loader } from '../components/loader/index.ts';
 import type { ChatController } from '../chat/controller.ts';
-import { SectionCard } from '../ui/beui/primitives.tsx';
-import { PAGE_INSET, ROUND, SPACE, TOUCH, TYPE } from '../ui/native.ts';
+import { GlyphSpinner } from '../ui/loaders/GlyphSpinner.tsx';
 import { useTokens } from '../ui/tokens.ts';
 import type { AvatarApi } from './avatarApi.ts';
 import AvatarPicker from './AvatarPicker.tsx';
@@ -97,6 +92,7 @@ export default function BotForm({ bot, controller, api, takenNames, onClose, onC
     if (!bot) onCreated?.();
   };
 
+  const input = [styles.input, { color: t.uiTextPrimary, backgroundColor: t.uiBgEditor, borderColor: t.uiStrokeSecondary, borderRadius: t.radius['3xl'] }];
   const action = bot ? 'Save' : 'Create';
   const disabled = !valid || busy;
 
@@ -104,39 +100,38 @@ export default function BotForm({ bot, controller, api, takenNames, onClose, onC
     <OverlayScreen
       title={bot ? 'Edit profile' : 'New bot'}
       onBack={busy ? () => undefined : onClose}
-      largeTitle
       trailing={
-        <StatefulButton
-          size="md"
-          style={{ alignSelf: 'center' }}
-          state={busy ? 'loading' : 'idle'}
-          loadingText={action}
-          disabled={disabled}
+        <Pressable
           onPress={() => void submit()}
+          disabled={disabled}
+          hitSlop={8}
+          accessibilityRole="button"
           accessibilityLabel={bot ? 'Save' : 'Create bot'}
           accessibilityState={{ disabled, busy }}
+          style={({ pressed }) => [styles.action, { backgroundColor: t.dtPrimarySolid, borderRadius: t.radius['3xl'] }, disabled && { opacity: 0.45 }, pressed && { opacity: 0.75 }]}
         >
-          {action}
-        </StatefulButton>
+          {busy ? <GlyphSpinner size={14} color={t.dtPrimarySolidForeground} /> : null}
+          <Text style={{ color: t.dtPrimarySolidForeground, fontSize: 14, fontWeight: '600' }}>{action}</Text>
+        </Pressable>
       }
     >
-      <KeyboardAwareScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" bottomOffset={24}>
-        <View style={styles.identity}>
-          <BotAvatar
-            name={pickerName}
-            meta={{ shape, color: color ?? undefined, custom: true }}
-            hasAvatar={false}
-            image={image}
-            size={bot ? 64 : 56}
-            loadImage={noImage}
-          />
-          <Text style={[TYPE.caption, { color: t.uiTextTertiary, flex: 1 }]}>
-            {bot
-              ? `Appearance and role for ${bot.label} (${bot.name}).`
-              : 'A named teammate with its own memory, skills, and chat. It can message your other agents.'}
-          </Text>
-        </View>
+      <View style={[styles.header, { borderBottomColor: t.uiStrokeQuaternary }]}>
+        <BotAvatar
+          name={pickerName}
+          meta={{ shape, color: color ?? undefined, custom: true }}
+          hasAvatar={false}
+          image={image}
+          size={bot ? 64 : 56}
+          loadImage={noImage}
+        />
+        <Text style={[styles.lede, { color: t.uiTextTertiary }]}>
+          {bot
+            ? `Appearance and role for ${bot.label} (${bot.name}).`
+            : 'A named teammate with its own memory, skills, and chat. It can message your other agents.'}
+        </Text>
+      </View>
 
+      <KeyboardAwareScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" bottomOffset={24}>
         {ready ? (
           <AvatarPicker
             api={api}
@@ -149,56 +144,39 @@ export default function BotForm({ bot, controller, api, takenNames, onClose, onC
             seed={{ name: pickerName, title: label, description }}
           />
         ) : (
-          <Loader variant="spinner" size={20} color={t.uiTextTertiary} label="Loading appearance" style={styles.loading} />
+          <GlyphSpinner size={14} color={t.uiTextTertiary} style={styles.loading} />
         )}
 
-        <SectionCard>
-          <View style={styles.form}>
-            <Input
-              label={bot ? 'Title' : 'Name'}
-              value={label}
-              onChangeText={setLabel}
-              placeholder={bot ? bot.label : 'Scout'}
-              disabled={busy}
-              autoFocus={!bot}
-              returnKeyType="next"
-              accessibilityLabel={bot ? 'Bot title' : 'Bot name'}
-              error={!bot && taken ? `An agent named "${slug}" already exists.` : undefined}
-              success={!bot && slug !== '' && !taken}
-            />
-            {!bot && slug && !taken ? (
-              <Text style={[TYPE.caption, { color: t.uiTextQuaternary, paddingHorizontal: SPACE.xs }]}>{`Profile ${slug}`}</Text>
-            ) : null}
+        <Text style={[styles.label, { color: t.uiTextTertiary }]}>{bot ? 'Title' : 'Name'}</Text>
+        <TextInput
+          value={label}
+          onChangeText={setLabel}
+          placeholder={bot ? bot.label : 'Scout'}
+          placeholderTextColor={t.uiTextQuaternary}
+          style={input}
+          editable={!busy}
+          autoFocus={!bot}
+          returnKeyType="next"
+          accessibilityLabel={bot ? 'Bot title' : 'Bot name'}
+        />
+        {!bot && slug ? <Text style={[styles.caption, { color: taken ? t.uiAccent : t.uiTextQuaternary }]}>{taken ? `An agent named "${slug}" already exists.` : `Profile ${slug}`}</Text> : null}
 
-            <View style={styles.description}>
-              <Text style={[TYPE.label, { color: t.uiTextPrimary, paddingHorizontal: SPACE.xs }]}>Description</Text>
-              <TextInput
-                value={description}
-                onChangeText={setDescription}
-                placeholder="What should this bot help with?"
-                placeholderTextColor={t.uiTextQuaternary}
-                style={[
-                  TYPE.body,
-                  styles.descriptionInput,
-                  { color: t.uiTextPrimary, backgroundColor: t.uiBgEditor, borderColor: t.uiStrokeSecondary, borderRadius: ROUND.control },
-                ]}
-                editable={!busy}
-                multiline
-                accessibilityLabel="Bot description"
-              />
-            </View>
-          </View>
-        </SectionCard>
+        <Text style={[styles.label, { color: t.uiTextTertiary }]}>Description</Text>
+        <TextInput
+          value={description}
+          onChangeText={setDescription}
+          placeholder="What should this bot help with?"
+          placeholderTextColor={t.uiTextQuaternary}
+          style={[input, styles.multiline]}
+          editable={!busy}
+          multiline
+          accessibilityLabel="Bot description"
+        />
 
         {error ? (
-          <Alert variant="destructive" open>
-            <AlertIcon />
-            <AlertContent>
-              <AlertDescription style={{ color: t.dtDestructive }} accessibilityLiveRegion="polite">
-                {error}
-              </AlertDescription>
-            </AlertContent>
-          </Alert>
+          <Text style={[styles.error, { color: t.dtDestructive, borderColor: t.uiStrokeSecondary, borderRadius: t.radius['3xl'] }]} accessibilityLiveRegion="polite">
+            {error}
+          </Text>
         ) : null}
       </KeyboardAwareScrollView>
     </OverlayScreen>
@@ -206,17 +184,14 @@ export default function BotForm({ bot, controller, api, takenNames, onClose, onC
 }
 
 const styles = StyleSheet.create({
-  body: { paddingHorizontal: PAGE_INSET, paddingTop: SPACE.lg, paddingBottom: SPACE.xxxl, gap: SPACE.lg },
-  identity: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, paddingHorizontal: SPACE.xs },
-  loading: { paddingVertical: SPACE.xxl },
-  form: { gap: SPACE.md, padding: SPACE.lg },
-  description: { gap: SPACE.xs },
-  descriptionInput: {
-    minHeight: TOUCH * 2,
-    maxHeight: 160,
-    borderWidth: 1,
-    paddingHorizontal: SPACE.md,
-    paddingVertical: SPACE.md,
-    textAlignVertical: 'top',
-  },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
+  lede: { flex: 1, fontSize: 12, lineHeight: 17 },
+  body: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 32 },
+  loading: { paddingVertical: 32 },
+  label: { fontSize: 12, marginTop: 16, marginBottom: 6 },
+  caption: { fontSize: 11, marginTop: 6 },
+  input: { borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15 },
+  multiline: { minHeight: 76, maxHeight: 140, textAlignVertical: 'top' },
+  error: { borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8, marginTop: 16, fontSize: 12, lineHeight: 17 },
+  action: { minHeight: 34, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14 },
 });

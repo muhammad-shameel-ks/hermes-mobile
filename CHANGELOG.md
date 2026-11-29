@@ -3,10 +3,6 @@
 All notable changes to Hermes Mobile are recorded here. Each section is
 generated from the commit subjects since the previous release tag.
 
-## [0.2.0] - 2026-11-29
-
-- feat(ui): adopt beUI Native and rebuild the native shell (#52) ([b37e6c6](https://github.com/muhammad-shameel-ks/hermes-mobile/commit/b37e6c6))
-
 ## [0.1.40] - 2026-11-05
 
 - Open chats at the newest message, and stop startup gating on the gateway (#50) ([2bee197](https://github.com/muhammad-shameel-ks/hermes-mobile/commit/2bee197))

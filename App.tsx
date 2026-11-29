@@ -5,8 +5,6 @@
  * sign-in rather than retrying.
  */
 
-import './global.css';
-
 import { useCallback, useEffect, useState } from 'react';
 import { useFonts } from 'expo-font';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';

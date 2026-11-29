@@ -121,7 +121,7 @@ const FILE_EDIT_TOOLS = new Set(['edit_file', 'patch', 'write_file']);
 export const isFileEditTool = (name: string) => FILE_EDIT_TOOLS.has(name);
 
 /** tools that are the point of the turn and never fold into a run's summary */
-const CARD_TOOLS = new Set(['clarify', 'delegate_task', 'image_generate', 'manage_catalog', 'manage_connections', 'set_theme', 'setup_beat', 'todo', 'todo_list']);
+const CARD_TOOLS = new Set(['clarify', 'delegate_task', 'image_generate', 'manage_catalog', 'manage_connections', 'set_theme', 'setup_beat']);
 export const isCardTool = (name: string) => CARD_TOOLS.has(name) || isFileEditTool(name);
 
 const basename = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() || path;
