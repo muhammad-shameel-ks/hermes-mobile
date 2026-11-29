@@ -14,8 +14,10 @@ import { SvgXml } from 'react-native-svg';
 import { OverlayScreen } from '../app/overlay.tsx';
 import { saveImageToLibrary } from '../chat/cards/saveImage.ts';
 import { Markdown } from '../chat/Markdown.tsx';
+import { Alert, AlertContent, AlertDescription, AlertIcon } from '../components/alert/index.ts';
 import { DiffView } from '../review/DiffView.tsx';
 import { diffRows, fullFileDiffRows } from '../review/diff.ts';
+import { PAGE_INSET, SPACE, TYPE } from '../ui/native.ts';
 import { ActionSheet, type SheetAction } from '../ui/Sheet.tsx';
 import { copyText } from '../ui/clipboard.ts';
 import { MONO, useTokens } from '../ui/tokens.ts';
@@ -189,7 +191,7 @@ function FilePreview({ target, onClose }: { target: FileTarget; onClose: () => v
   return (
     <OverlayScreen title={label} onBack={onClose} trailing={state.kind === 'loading' ? undefined : <HeaderAction icon="export" label="Share and copy" onPress={() => setSheet(true)} />}>
       <View style={[styles.pathBar, { borderBottomColor: t.uiStrokeQuaternary }]}>
-        <Text numberOfLines={1} ellipsizeMode="head" style={{ color: t.uiTextSecondary, fontFamily: MONO, fontSize: 11 }}>
+        <Text numberOfLines={1} ellipsizeMode="head" style={[TYPE.micro, { color: t.uiTextSecondary, fontFamily: MONO }]}>
           {displayPath(path)}
         </Text>
       </View>
@@ -231,9 +233,12 @@ function TextBody({
   return (
     <View style={styles.fill}>
       {truncated ? (
-        <View style={[styles.truncated, { backgroundColor: t.uiBgTertiary, borderBottomColor: t.uiStrokeTertiary }]}>
-          <Text style={{ color: t.uiTextTertiary, fontSize: 11 }}>Showing first 512 KB.</Text>
-        </View>
+        <Alert variant="info" style={[styles.truncated, { borderBottomColor: t.uiStrokeTertiary }]}>
+          <AlertIcon />
+          <AlertContent>
+            <AlertDescription style={TYPE.caption}>Showing first 512 KB.</AlertDescription>
+          </AlertContent>
+        </Alert>
       ) : null}
       <ModeSwitcher modes={modes} active={mode} labels={MODE_LABELS} onSelect={onMode} />
       <View style={styles.fill}>
@@ -305,8 +310,8 @@ function ArtifactPreview({ target, onClose }: { target: ArtifactTarget; onClose:
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  markdown: { paddingHorizontal: 16, paddingVertical: 12 },
-  svg: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 16 },
-  pathBar: { paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
-  truncated: { paddingHorizontal: 12, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth },
+  markdown: { paddingHorizontal: PAGE_INSET, paddingVertical: SPACE.md },
+  svg: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: SPACE.lg },
+  pathBar: { paddingHorizontal: PAGE_INSET, paddingVertical: SPACE.sm, borderBottomWidth: StyleSheet.hairlineWidth },
+  truncated: { borderRadius: 0, paddingHorizontal: PAGE_INSET, paddingVertical: SPACE.xs, borderBottomWidth: StyleSheet.hairlineWidth },
 });

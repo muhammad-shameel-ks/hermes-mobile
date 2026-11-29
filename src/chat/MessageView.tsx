@@ -11,15 +11,22 @@
 import { memo, useCallback, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 
+import { Message as MessageRow, MessageContent } from '../components/message/index.ts';
+import { MessageBubble, MessageBubbleText } from '../components/message-bubble/index.ts';
+import type { CitationItem } from '../components/citations/index.ts';
+import { StreamingResponse, type StreamingResponseStatus } from '../components/streaming-response/index.ts';
+import { Loader } from '../components/loader/index.ts';
+import { ThinkingShimmer } from '../components/loading-states/index.ts';
 import { FadeText } from '../ui/Fade.tsx';
-import { GlyphSpinner } from '../ui/loaders/GlyphSpinner.tsx';
-import { ShimmerText } from '../ui/ShimmerText.tsx';
 import { DisclosureCaret, EnterView } from '../ui/motion.tsx';
 import { MONO, SCAFFOLD_OPACITY, useTokens, type Tokens } from '../ui/tokens.ts';
 import { AlertGlyph, ToolIcon } from '../ui/ToolIcon.tsx';
 import { ActionBar } from './ActionBar.tsx';
 import type { BarPlan } from './actionBar.ts';
+import { useMessageActions } from './messageChrome.tsx';
 import { ClarifyCard } from './ClarifyCard.tsx';
+import { ContextMeter } from './ContextMeter.tsx';
+import { citationsFromParts } from './citations.ts';
 import { ChangedFilesCard } from './cards/ChangedFilesCard.tsx';
 import { ToolCard } from './cards/ToolCard.tsx';
 import { ToolDiffStats, ToolExtras } from './cards/ToolExtras.tsx';
@@ -34,26 +41,35 @@ import { APPROVAL_COPY } from './requests.ts';
 import type { Message, ToolPart } from './transcript.ts';
 import { TurnActivity } from './TurnActivity.tsx';
 
+const NO_SOURCES: CitationItem[] = [];
+
+function sameSources(a: readonly CitationItem[], b: readonly CitationItem[]): boolean {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i].id !== b[i].id || a[i].url !== b[i].url) return false;
+  }
+  return true;
+}
+
 function MessageViewImpl({ message, bar, latest = false }: { message: Message; bar?: BarPlan; latest?: boolean }) {
   const t = useTokens();
+  const sources = useMemo(() => (message.role === 'assistant' ? citationsFromParts(message.parts) : NO_SOURCES), [message.role, message.parts]);
+  const newest = message.sent === true;
 
   if (message.role === 'user') {
     const text = message.parts.map((p) => (p.kind === 'text' ? p.text : '')).join('\n');
-    const bubble = (
-      <View style={styles.userRow}>
-        <View style={[styles.bubble, { backgroundColor: t.uiChatBubbleBackground, borderRadius: t.radius['3xl'] }]}>
-          <Text selectable style={{ color: t.uiTextPrimary, fontSize: t.type.text, lineHeight: t.type.lineHeight }}>
-            {text}
-          </Text>
-        </View>
-      </View>
-    );
-    // a bubble the reader just sent takes the assistant rows' enter, once per id; history and warm-tail rows mount plain
     return (
-      <EnterView enabled={message.sent === true} animationKey={`user-message:${message.id}`}>
-        {bubble}
-        {bar ? <ActionBar message={message} plan={bar} /> : null}
-      </EnterView>
+      <MessageRow from="user" animateIn={newest}>
+        <MessageContent>
+          <MessageBubble variant="tint" animateIn={newest}>
+            <MessageBubbleText selectable style={{ fontSize: t.type.text, lineHeight: t.type.lineHeight }}>
+              {text}
+            </MessageBubbleText>
+          </MessageBubble>
+          {bar ? <ActionBar message={message} plan={bar} /> : null}
+        </MessageContent>
+      </MessageRow>
     );
   }
 
@@ -61,6 +77,7 @@ function MessageViewImpl({ message, bar, latest = false }: { message: Message; b
     const text = message.parts.map((p) => (p.kind === 'text' ? p.text : '')).join('\n');
     const review = parseReviewNote(text);
     if (review) return <ReviewNote label={review.label} detail={review.detail} />;
+    if (/^\s*\/(?:context|ctx)\b/i.test(text)) return <ContextMeter text={text} />;
     return (
       <View style={[styles.notice, { borderColor: t.uiStrokeTertiary, borderRadius: t.radius['2xl'] }]}>
         <Text style={{ color: t.uiTextSecondary, fontSize: t.type.caption, lineHeight: t.type.captionLineHeight }}>{text}</Text>
@@ -72,31 +89,50 @@ function MessageViewImpl({ message, bar, latest = false }: { message: Message; b
   const streaming = message.status === 'streaming';
   const content = blocks(message.parts);
   const echoes = echoSources(message.parts);
+  // the message's own bar is the chrome when it has one; otherwise the streaming surface carries copy and retry
+  const surfaceActions = !bar && !streaming;
   return (
-    <EnterView enabled={streaming} animationKey={`assistant-message:${message.id}`} style={styles.assistant}>
-      {content.map((block, index) => {
-        const last = index === content.length - 1;
-        const key = `${message.id}:${index}`;
-        if (block.kind === 'reasoning') {
-          return <ReasoningBlock key={index} text={block.text} live={streaming && last} enabled={streaming} animationKey={`reasoning:${key}`} />;
-        }
-        if (block.kind === 'tools') {
-          return <ToolBlock key={index} tools={block.tools} live={streaming && last} enabled={streaming} animationKey={`tool-run:${key}`} />;
-        }
-        return <TextBlock key={index} text={block.text} echoes={echoes} streaming={streaming && last} />;
-      })}
-      {latest && !streaming ? <ChangedFilesCard parts={message.parts} /> : null}
-      {latest ? <TurnActivity placement="message" /> : null}
-      {message.status === 'error' ? (
-        <Text style={[styles.footnote, { color: t.dtDestructive, fontSize: t.type.caption }]}>
-          {message.error ? `The turn failed: ${message.error}` : 'The turn failed.'}
-        </Text>
-      ) : null}
-      {message.status === 'interrupted' ? (
-        <Text style={[styles.footnote, { color: t.uiTextTertiary, fontSize: t.type.caption }]}>Stopped.</Text>
-      ) : null}
-      {bar ? <ActionBar message={message} plan={bar} /> : null}
-    </EnterView>
+    <MessageRow from="assistant">
+      <MessageContent>
+        <View style={styles.assistant}>
+          {content.map((block, index) => {
+            const last = index === content.length - 1;
+            const live = streaming && last;
+            if (block.kind === 'reasoning') {
+              return <ReasoningBlock key={index} text={block.text} live={live} enabled={streaming} animationKey={`reasoning:${message.id}:${index}`} />;
+            }
+            if (block.kind === 'tools') {
+              return <ToolBlock key={index} tools={block.tools} live={live} enabled={streaming} animationKey={`tool-run:${message.id}:${index}`} />;
+            }
+            const status: StreamingResponseStatus =
+              live ? 'streaming' : message.status === 'error' && last ? 'error' : 'complete';
+            return (
+              <TextBlock
+                key={index}
+                messageId={message.id}
+                text={block.text}
+                echoes={echoes}
+                streaming={live}
+                status={status}
+                showActions={surfaceActions}
+                sources={last ? sources : NO_SOURCES}
+              />
+            );
+          })}
+          {latest && !streaming ? <ChangedFilesCard parts={message.parts} /> : null}
+          {latest ? <TurnActivity placement="message" /> : null}
+          {message.status === 'error' ? (
+            <Text style={[styles.footnote, { color: t.dtDestructive, fontSize: t.type.caption }]}>
+              {message.error ? `The turn failed: ${message.error}` : 'The turn failed.'}
+            </Text>
+          ) : null}
+          {message.status === 'interrupted' ? (
+            <Text style={[styles.footnote, { color: t.uiTextTertiary, fontSize: t.type.caption }]}>Stopped.</Text>
+          ) : null}
+          {bar ? <ActionBar message={message} plan={bar} /> : null}
+        </View>
+      </MessageContent>
+    </MessageRow>
   );
 }
 
@@ -224,26 +260,60 @@ const ReasoningBlock = memo(
 );
 
 const TextBlock = memo(
-  function TextBlock({ text, echoes, streaming }: { text: string; echoes: readonly string[]; streaming: boolean }) {
+  function TextBlock({
+    messageId,
+    text,
+    echoes,
+    streaming,
+    status,
+    showActions,
+    sources,
+  }: {
+    messageId: string;
+    text: string;
+    echoes: readonly string[];
+    streaming: boolean;
+    status: StreamingResponseStatus;
+    showActions: boolean;
+    sources: CitationItem[];
+  }) {
+    const actions = useMessageActions();
     const shown = useMemo(() => stripGeneratedImageEchoes(text, echoes), [text, echoes]);
-    return <Markdown text={shown} streaming={streaming} />;
+    const copy = useCallback(() => actions.copy(shown), [actions, shown]);
+    const retry = useCallback(() => actions.retry(messageId), [actions, messageId]);
+    return (
+      <StreamingResponse
+        status={status}
+        showActions={showActions}
+        announce={false}
+        onCopy={copy}
+        onRetry={retry}
+        sources={sources}
+      >
+        <Markdown text={shown} streaming={streaming} />
+      </StreamingResponse>
+    );
   },
-  (a, b) => a.text === b.text && a.streaming === b.streaming && sameList(a.echoes, b.echoes),
+  (a, b) =>
+    a.messageId === b.messageId &&
+    a.text === b.text &&
+    a.streaming === b.streaming &&
+    a.status === b.status &&
+    a.showActions === b.showActions &&
+    sameList(a.echoes, b.echoes) &&
+    sameSources(a.sources, b.sources),
 );
 
 /** the label's row: independent of the reasoning text, so a delta never reaches it */
 const ReasoningHeader = memo(function ReasoningHeader({ live, open, onToggle }: { live: boolean; open: boolean; onToggle: () => void }) {
   const t = useTokens();
   const label = live ? 'Thinking' : 'Thought';
-  const style = scaffoldStyles(t).label;
   return (
     <ScaffoldRow open={open} onToggle={onToggle} caretRest={0.4} label={label}>
       {live ? (
-        <ShimmerText style={style} fontSize={t.type.tool}>
-          {label}
-        </ShimmerText>
+        <ThinkingShimmer style={styles.liveLabel}>{label}</ThinkingShimmer>
       ) : (
-        <Text style={style}>{label}</Text>
+        <Text style={scaffoldStyles(t).label}>{label}</Text>
       )}
     </ScaffoldRow>
   );
@@ -312,9 +382,7 @@ const ToolRun = memo(
         <View style={styles.scaffold}>
           <ScaffoldRow open={open} onToggle={toggle} caretRest={0} label={summary}>
             {live ? (
-              <ShimmerText style={style} fontSize={t.type.tool}>
-                {summary}
-              </ShimmerText>
+              <ThinkingShimmer style={styles.liveLabel}>{summary}</ThinkingShimmer>
             ) : (
               <FadeText style={style} fadeColor={t.uiChatSurfaceBackground}>
                 {summary}
@@ -337,7 +405,7 @@ const ToolGlyph = memo(function ToolGlyph({ view, color, legendary = false }: { 
   if (legendary) {
     glyph = <MemoryGlyph size={GLYPH} />;
   } else if (view.status === 'running') {
-    glyph = <GlyphSpinner spinner="breathe" size={GLYPH} label="Running" />;
+    glyph = <Loader size={GLYPH} color={t.uiTextTertiary} label="Running" />;
   } else if (view.status === 'error' || view.status === 'warning') {
     glyph = <AlertGlyph size={GLYPH} color={color} />;
   } else if (view.icon) {
@@ -369,9 +437,7 @@ const ToolRow = memo(function ToolRow({ tool }: { tool: ToolPart }) {
         <ScaffoldRow open={open} onToggle={expandable ? toggle : undefined} caretRest={0} label={view.title}>
           <ToolGlyph view={view} color={view.status === 'warning' ? AMBER[t.renderedMode] : t.dtDestructive} legendary={legendary} />
           {view.status === 'running' ? (
-            <ShimmerText style={titleStyle(s, view.status)} fontSize={t.type.tool}>
-              {view.title}
-            </ShimmerText>
+            <ThinkingShimmer style={styles.liveLabel}>{view.title}</ThinkingShimmer>
           ) : legendary ? (
             <MemoryTitle style={s.label}>{view.title}</MemoryTitle>
           ) : (
@@ -422,9 +488,7 @@ const ToolBody = memo(function ToolBody({ view }: { view: ToolView }) {
 const GLYPH = 14;
 
 const styles = StyleSheet.create({
-  userRow: { alignItems: 'flex-end', paddingLeft: 48 },
-  bubble: { paddingHorizontal: 12, paddingVertical: 8, maxWidth: '100%' },
-  assistant: { gap: 6 },
+  assistant: { alignSelf: 'stretch', gap: 6 },
   notice: { borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8 },
   footnote: { marginTop: 2 },
   scaffold: { opacity: SCAFFOLD_OPACITY, maxWidth: '100%', overflow: 'hidden' },
@@ -433,6 +497,7 @@ const styles = StyleSheet.create({
   scaffoldContent: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, gap: 6 },
   caret: { width: 12, alignItems: 'center', justifyContent: 'center' },
   subtitle: { flexShrink: 2 },
+  liveLabel: { flexShrink: 1, overflow: 'hidden' },
   glyph: { width: GLYPH, height: GLYPH, alignItems: 'center', justifyContent: 'center' },
   reasoningText: { marginTop: 2, paddingBottom: 4 },
   toolBlock: { gap: 6 },

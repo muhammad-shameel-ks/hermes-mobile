@@ -1,20 +1,15 @@
 /**
  * The transcript's tail activity row (desktop components/assistant-ui/thread/
- * status.tsx: ResponseLoadingIndicator and TurnActivityIndicator): the dithered
- * square on the shared pulse beat, a shimmering name for the wait when it has
- * one, and the seconds it has run. The rules for when it shows live in
- * turnActivity.ts.
+ * status.tsx: ResponseLoadingIndicator and TurnActivityIndicator): beUI's
+ * AgentProgress glyph, the wait's label when it has one, and the seconds it has
+ * run. The rules for when it shows live in turnActivity.ts.
  */
 
 import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { mixPct } from '../ui/color.ts';
-import { Dither } from '../ui/Dither.tsx';
-import { StatusPulse } from '../ui/loaders/StatusPulse.tsx';
-import { ShimmerText, useScaffoldShimmer } from '../ui/ShimmerText.tsx';
-import { SCAFFOLD_OPACITY, useTokens } from '../ui/tokens.ts';
-import { formatElapsed } from './actionBar.ts';
+import { AgentProgress } from '../components/loading-states/index.ts';
+import { useTokens } from '../ui/tokens.ts';
 import { awaitingInput as isAwaitingInput } from './requests.ts';
 import { useRequests } from './RequestsContext.tsx';
 import type { Message } from './transcript.ts';
@@ -29,10 +24,6 @@ import {
   type TailStore,
   type TurnWait,
 } from './turnActivity.ts';
-
-const PULSE = 12;
-/** the timer's 0.56rem against the 0.6875rem tool size */
-const TIMER_SCALE = 0.56 / 0.6875;
 
 type Tail = { messages: readonly Message[]; running: boolean; wait: TurnWait };
 
@@ -130,8 +121,7 @@ function ActivityRow({ hint, since, inset }: { hint: string; since: number | und
   const footer = inset > 0;
   const load = hint ? parseModelLoadWait(hint) : null;
   const label = hint ? (load?.label ?? hint) : 'Hermes is working';
-  const labelStyle = { color: t.conversationScaffoldText, fontSize: t.type.tool, lineHeight: t.type.lineHeight };
-  const highlight = useScaffoldShimmer();
+  const elapsed = useElapsedSeconds(since);
 
   return (
     <View
@@ -141,39 +131,18 @@ function ActivityRow({ hint, since, inset }: { hint: string; since: number | und
       accessibilityLabel={label}
       accessibilityLiveRegion="polite"
     >
-      <StatusPulse kind="opacity" style={[styles.pulse, { borderRadius: 2 }]}>
-        <Dither size={PULSE} color={mixPct(t.dtMidground, 0.8, 'transparent')} />
-      </StatusPulse>
-      {hint ? (
-        <View style={styles.hint}>
-          <ShimmerText style={labelStyle} fontSize={t.type.tool} highlight={highlight}>
-            {load?.label ?? hint}
-          </ShimmerText>
-          {load?.percent != null ? (
-            <>
-              <View style={[styles.track, { backgroundColor: t.uiBgTertiary }]}>
-                <View style={[styles.fill, { width: `${Math.max(2, load.percent)}%`, backgroundColor: t.dtMidground }]} />
-              </View>
-              <Text style={[labelStyle, styles.tabular]}>{`${load.percent}%`}</Text>
-            </>
-          ) : null}
+      <AgentProgress label={label} elapsedSeconds={elapsed} className="text-xs" style={styles.progress} />
+      {load?.percent != null ? (
+        <View style={styles.detail}>
+          <View style={[styles.track, { backgroundColor: t.uiBgTertiary }]}>
+            <View style={[styles.fill, { width: `${Math.max(2, load.percent)}%`, backgroundColor: t.dtMidground }]} />
+          </View>
+          <Text style={[styles.percent, { color: t.conversationScaffoldText, fontSize: t.type.tool, lineHeight: t.type.lineHeight }]}>
+            {`${load.percent}%`}
+          </Text>
         </View>
       ) : null}
-      <Elapsed since={since} />
     </View>
-  );
-}
-
-/** the seconds the wait has run: ticking here keeps the once-a-second render off the row and its shimmer */
-function Elapsed({ since }: { since: number | undefined }) {
-  const t = useTokens();
-  const elapsed = useElapsedSeconds(since);
-  return (
-    <Text
-      style={[styles.timer, styles.tabular, { color: mixPct(t.dtMidground, 0.55, 'transparent'), fontSize: t.type.tool * TIMER_SCALE, letterSpacing: t.type.tool * TIMER_SCALE * 0.02 }]}
-    >
-      {formatElapsed(elapsed)}
-    </Text>
   );
 }
 
@@ -210,11 +179,10 @@ function useElapsedSeconds(since: number | undefined): number {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', maxWidth: '100%', gap: 6, opacity: SCAFFOLD_OPACITY },
-  pulse: { width: PULSE, height: PULSE, overflow: 'hidden' },
-  hint: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, minWidth: 0, gap: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', maxWidth: '100%', gap: 8 },
+  progress: { flexShrink: 1, minWidth: 0 },
+  detail: { flexDirection: 'row', alignItems: 'center', flexShrink: 0, gap: 6 },
   track: { width: 96, height: 4, borderRadius: 9999, overflow: 'hidden', flexShrink: 0 },
   fill: { height: '100%', borderRadius: 9999 },
-  timer: { flexShrink: 0, includeFontPadding: false },
-  tabular: { fontVariant: ['tabular-nums'] },
+  percent: { flexShrink: 0, includeFontPadding: false, fontVariant: ['tabular-nums'] },
 });

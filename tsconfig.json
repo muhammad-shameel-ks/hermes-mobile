@@ -3,7 +3,10 @@
   "compilerOptions": {
     "strict": true,
     "types": ["node"],
-    "allowImportingTsExtensions": true
+    "allowImportingTsExtensions": true,
+    "paths": {
+      "@rn-instances": ["./src/types/rn-instances.ts"]
+    }
   },
   "exclude": [
     "node_modules",

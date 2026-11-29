@@ -1,29 +1,28 @@
 /**
- * The clarify card: the agent's question, drawn in place of its tool row
- * (desktop components/assistant-ui/clarify/*). Answered, it reads as the
- * settled Q&A; waiting, it is one form for every question with a single
- * confirm, where picks and typed text stay local until "Confirm and continue"
- * sends the locks in order. A card whose request never reaches the phone says so.
+ * The clarify card: the agent's question, drawn in place of its tool row as
+ * the question variant of beUI's Approval Card. Questions page one at a time
+ * with the card's dots and Next control, and the last page's submit sends the
+ * locks in order. Answered, it reads as the settled Q&A; waiting, it is the
+ * question with its choices disabled. A card whose request never reaches the
+ * phone says so.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
+import { ApprovalCard, type ApprovalCardAnswers, type ApprovalCardQuestion } from '../components/approval-card/index.ts';
 import { mixPct } from '../ui/color.ts';
 import { useTokens, type Tokens } from '../ui/tokens.ts';
 import { useRequests } from './RequestsContext.tsx';
-import { KeyBadge, RequestButton, TablerIcon, type TablerName } from './requestUi.tsx';
+import { RequestButton, TablerIcon, type TablerName } from './requestUi.tsx';
 import {
   CLARIFY_COPY,
   RECOMMENDED_LABEL,
   bareChoice,
-  emptyStage,
   readClarifyArgs,
   readClarifyResult,
-  setDraft,
   stageLocked,
   stagedAnswer,
-  toggleChoice,
   type ClarifyQuestion,
   type ClarifyRequest,
   type Stage,
@@ -33,8 +32,6 @@ import { GlyphSpinner } from '../ui/loaders/GlyphSpinner.tsx';
 
 /** how long a painted card may wait for its request before asking the backend to re-deliver it */
 const DELIVERY_GRACE_MS = 4_000;
-
-const letterFor = (index: number) => String.fromCharCode(65 + index);
 
 /**
  * `fallback` is the plain tool row: a clarify the turn stopped on unanswered
@@ -128,7 +125,7 @@ function ClarifySettled({ result, fallback }: { result: unknown; fallback: React
   );
 }
 
-/** the live batch: all questions at once, staged locally, one confirm */
+/** the live batch as beUI's Approval Card questions: paging, staged answers, one submit */
 function ClarifyForm({ request, toolArgs, undelivered = false }: { request: ClarifyRequest | null; toolArgs: unknown; undelivered?: boolean }) {
   const t = useTokens();
   const { actions } = useRequests();
@@ -156,16 +153,63 @@ function ClarifyForm({ request, toolArgs, undelivered = false }: { request: Clar
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [locked]);
 
-  const answered = questions.filter((q) => stagedAnswer(q, staged[q.qid]) !== null).length;
-  const canConfirm = ready && answered > 0;
-  const disabled = submitting || !ready;
+  const cardQuestions = useMemo<ApprovalCardQuestion[]>(
+    () =>
+      questions.map((question) => ({
+        id: question.qid,
+        title: question.question,
+        options: question.choices?.map((choice) => {
+          const label = bareChoice(choice);
+          return { value: choice, label, description: label === choice ? undefined : RECOMMENDED_LABEL, disabled: !ready };
+        }),
+        multiple: question.multiSelect,
+        allowCustom: ready,
+        customPlaceholder: question.choices ? CLARIFY_COPY.other : CLARIFY_COPY.placeholder,
+      })),
+    [questions, ready],
+  );
 
-  const confirm = useCallback(async () => {
-    if (!canConfirm || submitting) return;
-    setSubmitting(true);
-    const sent = await actions.confirmClarify(questions.map((q) => ({ qid: q.qid, answer: stagedAnswer(q, staged[q.qid]) })));
-    if (!sent) setSubmitting(false);
-  }, [actions, canConfirm, questions, staged, submitting]);
+  const answers = useMemo<ApprovalCardAnswers>(() => {
+    const next: ApprovalCardAnswers = {};
+    for (const question of questions) {
+      const stage = staged[question.qid];
+      next[question.qid] = { selected: stage?.choices ?? [], custom: stage?.draft ?? '' };
+    }
+    return next;
+  }, [questions, staged]);
+
+  const stageAnswers = useCallback(
+    (next: ApprovalCardAnswers) => {
+      setStaged((current) => {
+        const stagedNext: Record<string, Stage> = { ...current };
+        for (const question of questions) {
+          const answer = next[question.qid];
+          stagedNext[question.qid] = { choices: answer?.selected ?? [], draft: answer?.custom ?? '' };
+        }
+        return stagedNext;
+      });
+    },
+    [questions],
+  );
+
+  const submit = useCallback(
+    (final: ApprovalCardAnswers) => {
+      if (!ready || submitting) return;
+      setSubmitting(true);
+      const payload = questions.map((question) => {
+        const answer = final[question.qid];
+        const stage: Stage = { choices: answer?.selected ?? [], draft: answer?.custom ?? '' };
+        return { qid: question.qid, answer: stagedAnswer(question, stage) };
+      });
+      void actions
+        .confirmClarify(payload)
+        .then((sent) => {
+          if (!sent) setSubmitting(false);
+        })
+        .catch(() => setSubmitting(false));
+    },
+    [actions, questions, ready, submitting],
+  );
 
   if (questions.length === 0) {
     return (
@@ -176,31 +220,20 @@ function ClarifyForm({ request, toolArgs, undelivered = false }: { request: Clar
   }
 
   return (
-    <View style={styles.form} accessibilityLabel={undelivered || ready ? undefined : CLARIFY_COPY.loadingQuestion}>
-      <Shell style={styles.batch}>
-        <View style={styles.progress}>
-          <Text style={[styles.progressText, { color: t.uiTextTertiary }]}>
-            {questions.length === 1 ? CLARIFY_COPY.oneQuestion : CLARIFY_COPY.questionProgress(answered, questions.length)}
-          </Text>
-          <TablerIcon name="message-question" size={16} color={t.uiTextTertiary} />
-        </View>
-        {undelivered ? <UndeliveredNotice /> : null}
-        {questions.map((question) => (
-          <QuestionBlock
-            key={question.qid}
-            question={question}
-            stage={staged[question.qid]}
-            disabled={disabled}
-            onPick={(choice) => setStaged((cur) => ({ ...cur, [question.qid]: toggleChoice(question, cur[question.qid], choice) }))}
-            onDraft={(value) => setStaged((cur) => ({ ...cur, [question.qid]: setDraft(question, cur[question.qid], value) }))}
-          />
-        ))}
-      </Shell>
-
-      {undelivered ? null : (
+    <View style={styles.form}>
+      {undelivered ? <UndeliveredNotice /> : null}
+      <ApprovalCard
+        questions={cardQuestions}
+        answers={answers}
+        onAnswersChange={ready ? stageAnswers : undefined}
+        onSubmit={ready ? submit : undefined}
+        status={submitting ? 'submitting' : 'pending'}
+        submitLabel={CLARIFY_COPY.confirmAndContinueLabel}
+        disableAnimation={!ready}
+      />
+      {undelivered || !ready ? null : (
         <View style={styles.confirmBar}>
-          <RequestButton size="xs" variant="text" label={CLARIFY_COPY.skip} disabled={disabled} onPress={actions.skipClarify} />
-          <RequestButton size="xs" label={CLARIFY_COPY.confirmAndContinueLabel} disabled={disabled || !canConfirm} busy={submitting} onPress={() => void confirm()} />
+          <RequestButton size="xs" variant="text" label={CLARIFY_COPY.skip} disabled={submitting} onPress={actions.skipClarify} />
         </View>
       )}
     </View>
@@ -224,97 +257,6 @@ function UndeliveredNotice() {
   );
 }
 
-function QuestionBlock({
-  question,
-  stage,
-  disabled,
-  onPick,
-  onDraft,
-}: {
-  question: ClarifyQuestion;
-  stage: Stage | undefined;
-  disabled: boolean;
-  onPick: (choice: string) => void;
-  onDraft: (value: string) => void;
-}) {
-  const t = useTokens();
-  const current = stage ?? emptyStage;
-  const choices = question.choices ?? [];
-
-  const draftInput = (placeholder: string) => (
-    <TextInput
-      value={current.draft}
-      onChangeText={onDraft}
-      editable={!disabled}
-      multiline
-      placeholder={placeholder}
-      placeholderTextColor={t.uiTextTertiary}
-      selectionColor={t.uiAccent}
-      accessibilityLabel={placeholder}
-      style={[
-        styles.textarea,
-        { color: t.uiTextPrimary, borderColor: t.uiStrokeSecondary, backgroundColor: t.uiBgEditor, borderRadius: t.radius.md, opacity: disabled ? 0.5 : 1 },
-      ]}
-    />
-  );
-
-  return (
-    <View style={styles.question}>
-      <View style={styles.questionHead}>
-        <Text style={[questionText(t), styles.questionLabel]}>{question.question}</Text>
-        {choices.length > 0 ? (
-          <View style={[styles.modePill, { backgroundColor: t.uiControlHoverBackground, borderRadius: t.radius.sm }]}>
-            <Text style={[styles.modeText, { color: t.uiTextTertiary }]}>
-              {question.multiSelect ? CLARIFY_COPY.multiSelectHint : CLARIFY_COPY.singleSelectHint}
-            </Text>
-          </View>
-        ) : null}
-      </View>
-
-      {choices.length > 0 ? (
-        <View accessibilityRole="radiogroup" style={styles.choices}>
-          {choices.map((choice, index) => {
-            const selected = current.choices.includes(choice);
-            return (
-              <Pressable
-                key={`${index}-${choice}`}
-                disabled={disabled}
-                onPress={() => onPick(choice)}
-                accessibilityRole={question.multiSelect ? 'checkbox' : 'radio'}
-                accessibilityState={{ selected, checked: selected, disabled }}
-                style={({ pressed }) => [styles.option, { borderRadius: 4, opacity: disabled ? 0.5 : 1 }, pressed && { backgroundColor: t.uiControlHoverBackground }]}
-              >
-                <KeyBadge char={letterFor(index)} selected={selected} />
-                <Text style={[styles.optionText, { color: selected ? t.uiTextPrimary : t.uiTextSecondary, fontSize: t.type.text, lineHeight: t.type.lineHeight }]}>
-                  <ChoiceLabel choice={choice} />
-                </Text>
-              </Pressable>
-            );
-          })}
-          <View style={[styles.option, styles.other, { borderRadius: 4 }]}>
-            <KeyBadge char={letterFor(choices.length)} selected={Boolean(current.draft.trim())} disabled={disabled} />
-            <View style={styles.otherInput}>{draftInput(CLARIFY_COPY.other)}</View>
-          </View>
-        </View>
-      ) : (
-        draftInput(CLARIFY_COPY.placeholder)
-      )}
-    </View>
-  );
-}
-
-/** the backend tags the agent's preferred option; the tag reads quieter than the option itself */
-function ChoiceLabel({ choice }: { choice: string }) {
-  const t = useTokens();
-  const bare = bareChoice(choice);
-  if (bare === choice) return <>{choice}</>;
-  return (
-    <>
-      {bare} <Text style={{ color: t.uiTextTertiary }}>{RECOMMENDED_LABEL}</Text>
-    </>
-  );
-}
-
 const styles = StyleSheet.create({
   shell: { paddingHorizontal: 14, paddingVertical: 12 },
   settled: { marginVertical: 6, gap: 10 },
@@ -323,22 +265,8 @@ const styles = StyleSheet.create({
   line: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   lineBody: { flex: 1, minWidth: 0 },
   lineIcon: { marginTop: 1 },
-  form: { marginVertical: 6, gap: 16 },
-  batch: { gap: 12 },
-  progress: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  progressText: { flex: 1, fontSize: 11, lineHeight: 16 },
+  form: { marginVertical: 6, gap: 10 },
   notice: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 8 },
   noticeText: { flex: 1, fontSize: 12, lineHeight: 16 },
-  question: { gap: 4 },
-  questionHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  questionLabel: { flex: 1 },
-  modePill: { marginTop: 1, paddingHorizontal: 4, paddingVertical: 1 },
-  modeText: { fontSize: 10, lineHeight: 14 },
-  choices: { gap: 1 },
-  option: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingHorizontal: 6, paddingVertical: 4 },
-  optionText: { flex: 1 },
-  other: { alignItems: 'center' },
-  otherInput: { flex: 1 },
-  textarea: { borderWidth: 1, paddingHorizontal: 8, paddingVertical: 4, fontSize: 13, lineHeight: 16, maxHeight: 160, textAlignVertical: 'top' },
   confirmBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4 },
 });

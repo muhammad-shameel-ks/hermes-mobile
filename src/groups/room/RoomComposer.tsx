@@ -1,22 +1,28 @@
 /**
- * The room's composer: a multiline input, the '@' mention trigger and its suggestion panel, the send
- * button, and the unsent-send banner. The draft lives in this component's own state - never lifted to
- * GroupRoomScreen - so typing never re-renders the timeline above it.
+ * The room's composer: beUI's PromptInput for the field and send control, the '@' mention trigger and its
+ * suggestion panel, and the unsent-send banner. The draft lives in this component's own state - never
+ * lifted to GroupRoomScreen - so typing never re-renders the timeline above it.
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { TextInputInstance } from '@rn-instances';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Bot } from '../../bots/roster.ts';
+import { Button } from '../../components/button/index.ts';
+import { Card } from '../../components/card/index.ts';
+import { Loader } from '../../components/loader/index.ts';
+import { PromptInput } from '../../components/prompt-input/index.ts';
 import { useKeyboardOpen } from '../../chat/useKeyboardOpen.ts';
 import { Codicon } from '../../ui/Codicon.tsx';
-import { GlyphSpinner } from '../../ui/loaders/GlyphSpinner.tsx';
+import { ROUND, SPACE, TOUCH, TYPE } from '../../ui/native.ts';
 import { useTokens } from '../../ui/tokens.ts';
 import { completeMention, mentionAtEnd, mentionOptions, type GroupMember, type MentionOption } from '../rooms.ts';
 import type { SendOutcome, Unsent } from '../roomStore.ts';
 import { MemberAvatar } from './MemberAvatar.tsx';
 
 const EMPTY_OPTIONS: readonly MentionOption[] = [];
+const PANEL_MAX_HEIGHT = 240;
 
 type Props = {
   members: readonly GroupMember[];
@@ -35,7 +41,7 @@ function RoomComposerImpl({ members, roster, loadImage, ready, driverMissing, se
   const insets = useSafeAreaInsets();
   const keyboardVisible = useKeyboardOpen();
   const [draft, setDraft] = useState('');
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
   // leaving the room unmounts a focused input; Android would keep the keyboard up over the screen behind
   useEffect(() => () => Keyboard.dismiss(), []);
 
@@ -65,74 +71,55 @@ function RoomComposerImpl({ members, roster, loadImage, ready, driverMissing, se
   }, [canSend, draft, onSend]);
 
   return (
-    <View style={[styles.dock, { paddingBottom: keyboardVisible ? 8 : Math.max(insets.bottom, 8) }]}>
+    <View style={[styles.dock, { paddingBottom: keyboardVisible ? SPACE.sm : Math.max(insets.bottom, SPACE.sm) }]}>
       {query !== null ? <MentionPanel options={options} members={members} roster={roster} loadImage={loadImage} onPick={pick} /> : null}
 
       {unsent ? (
-        <View style={[styles.unsent, { backgroundColor: t.uiBgSecondary, borderColor: t.uiStrokeSecondary, borderRadius: t.radius.lg }]}>
+        <Card
+          variant="outlined"
+          size="compact"
+          className="gap-0 py-0"
+          style={[styles.unsent, { backgroundColor: t.uiBgSecondary, borderColor: t.uiStrokeSecondary, borderRadius: ROUND.card }]}
+        >
           <View style={styles.unsentBody}>
-            <Text style={[styles.unsentTitle, { color: t.uiTextSecondary }]}>Your last message is not confirmed. Retrying sends it exactly once.</Text>
-            <Text numberOfLines={3} style={[styles.unsentQuote, { color: t.uiTextTertiary }]}>
+            <Text style={[TYPE.caption, { color: t.uiTextSecondary }]}>Your last message is not confirmed. Retrying sends it exactly once.</Text>
+            <Text numberOfLines={3} style={[TYPE.micro, { color: t.uiTextTertiary, fontStyle: 'italic' }]}>
               {unsent.text}
             </Text>
           </View>
-          <Pressable onPress={onRetryUnsent} hitSlop={8} accessibilityRole="button">
-            <Text style={[styles.unsentRetry, { color: t.uiAccent }]}>Retry</Text>
-          </Pressable>
-        </View>
+          <Button variant="secondary" size="sm" onPress={onRetryUnsent} style={styles.unsentRetry}>
+            Retry
+          </Button>
+        </Card>
       ) : null}
 
-      <View style={[styles.composer, { backgroundColor: t.uiBgEditor, borderColor: t.uiComposerBorder, borderRadius: t.radius['2xl'] }]}>
-        <View style={styles.inputCell}>
-          <TextInput
-            ref={inputRef}
-            value={draft}
-            onChangeText={setDraft}
-            editable={!hasUnsent}
-            multiline
-            style={[styles.input, { color: t.uiTextPrimary, fontSize: t.type.text, lineHeight: t.type.text * 1.5 }]}
-            selectionColor={t.uiAccent}
-            accessibilityLabel="Message"
-            accessibilityHint="Say something. Every bot in this group hears the room."
-          />
-          {draft === '' ? (
-            <Text
-              pointerEvents="none"
-              numberOfLines={1}
-              accessible={false}
-              style={[styles.placeholder, { color: t.uiTextTertiary, fontSize: t.type.text, lineHeight: t.type.text * 1.5 }]}
-            >
-              Say something. Every bot in this group hears the room.
-            </Text>
-          ) : null}
-        </View>
-        <View style={styles.row}>
-          <Pressable
-            onPress={appendMention}
-            disabled={hasUnsent}
-            accessibilityRole="button"
-            accessibilityLabel="Mention a bot"
-            hitSlop={4}
-            style={({ pressed }) => [styles.ghostButton, { borderRadius: t.radius.full }, pressed && { backgroundColor: t.uiControlHoverBackground }]}
-          >
-            <Text style={[styles.at, { color: t.uiTextSecondary }]}>@</Text>
-          </Pressable>
-          <View style={styles.spacer} />
-          <Pressable
-            onPress={submit}
-            disabled={!canSend}
-            accessibilityRole="button"
-            accessibilityLabel="Send"
-            hitSlop={6}
-            style={({ pressed }) => [styles.sendButton, { backgroundColor: canSend ? t.dtPrimarySolid : t.uiBgTertiary }, pressed && canSend && { opacity: 0.85 }]}
-          >
-            {sending ? (
-              <GlyphSpinner size={14} color={canSend ? t.dtPrimarySolidForeground : t.uiTextTertiary} />
-            ) : (
-              <Codicon name="arrow-up" size={16} color={canSend ? t.dtPrimarySolidForeground : t.uiTextTertiary} />
-            )}
-          </Pressable>
-        </View>
+      <PromptInput
+        ref={inputRef}
+        value={draft}
+        onValueChange={setDraft}
+        onSubmit={submit}
+        maxRows={6}
+        placeholder="Say something. Every bot in this group hears the room."
+        accessibilityLabel="Message"
+        accessibilityHint="Say something. Every bot in this group hears the room."
+        selectionColor={t.uiAccent}
+        disabled={hasUnsent || !ready || driverMissing}
+      />
+
+      <View style={styles.utilityRow}>
+        <Button
+          variant="ghost"
+          size="lg"
+          onPress={appendMention}
+          disabled={hasUnsent}
+          accessibilityLabel="Mention a bot"
+          hitSlop={4}
+          style={[styles.mentionButton, { borderRadius: ROUND.pill }]}
+        >
+          @
+        </Button>
+        <View style={styles.spacer} />
+        {sending ? <Loader variant="spinner" size={14} color={t.uiTextTertiary} label="Sending" /> : null}
       </View>
     </View>
   );
@@ -153,9 +140,14 @@ function MentionPanel({
 }) {
   const t = useTokens();
   return (
-    <View style={[styles.panel, { backgroundColor: t.uiBgElevated, borderColor: t.uiStrokeSecondary, borderRadius: t.radius.lg }]}>
+    <Card
+      variant="outlined"
+      size="compact"
+      className="gap-0 py-0"
+      style={[styles.panel, { backgroundColor: t.uiBgElevated, borderColor: t.uiStrokeSecondary, borderRadius: ROUND.card }]}
+    >
       {options.length === 0 ? (
-        <Text style={[styles.panelEmpty, { color: t.uiTextTertiary }]}>No matching bots</Text>
+        <Text style={[TYPE.caption, styles.panelEmpty, { color: t.uiTextTertiary }]}>No matching bots</Text>
       ) : (
         <ScrollView keyboardShouldPersistTaps="always" style={styles.panelScroll}>
           {options.map((option) => {
@@ -176,8 +168,8 @@ function MentionPanel({
                   </View>
                 )}
                 <View style={styles.panelText}>
-                  <Text style={[styles.panelHandle, { color: t.uiTextPrimary }]}>{`@${option.handle}`}</Text>
-                  <Text numberOfLines={1} style={[styles.panelLabel, { color: t.uiTextTertiary }]}>
+                  <Text style={[TYPE.label, { color: t.uiTextPrimary }]}>{`@${option.handle}`}</Text>
+                  <Text numberOfLines={1} style={[TYPE.micro, { color: t.uiTextTertiary }]}>
                     {option.label}
                   </Text>
                 </View>
@@ -186,34 +178,35 @@ function MentionPanel({
           })}
         </ScrollView>
       )}
-    </View>
+    </Card>
   );
 }
 
 export const RoomComposer = memo(RoomComposerImpl);
 
 const styles = StyleSheet.create({
-  dock: { paddingHorizontal: 12, paddingTop: 6 },
-  composer: { borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 8, paddingTop: 6, paddingBottom: 8 },
-  inputCell: { justifyContent: 'center', paddingHorizontal: 6 },
-  placeholder: { position: 'absolute', top: 8, left: 6, right: 6 },
-  input: { minHeight: 40, maxHeight: 140, paddingTop: 8, paddingBottom: 8, paddingLeft: 0, paddingRight: 0, textAlignVertical: 'top' },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
+  dock: { paddingHorizontal: SPACE.md, paddingTop: SPACE.xs, gap: SPACE.sm },
+  utilityRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  mentionButton: { alignSelf: 'center', width: TOUCH, height: TOUCH, paddingHorizontal: 0 },
   spacer: { flex: 1 },
-  ghostButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-  at: { fontSize: 17, fontWeight: '600' },
-  sendButton: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  unsent: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 6 },
+  unsent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.sm,
+  },
   unsentBody: { flex: 1, gap: 2 },
-  unsentTitle: { fontSize: 12.5, lineHeight: 17 },
-  unsentQuote: { fontSize: 12, lineHeight: 16, fontStyle: 'italic' },
-  unsentRetry: { fontSize: 13, fontWeight: '600' },
-  panel: { borderWidth: StyleSheet.hairlineWidth, maxHeight: 220, marginBottom: 6, overflow: 'hidden' },
+  unsentRetry: { alignSelf: 'center' },
+  panel: {
+    borderWidth: StyleSheet.hairlineWidth,
+    maxHeight: PANEL_MAX_HEIGHT,
+    overflow: 'hidden',
+  },
   panelScroll: { flexGrow: 0 },
-  panelEmpty: { fontSize: 12, paddingHorizontal: 12, paddingVertical: 14, textAlign: 'center' },
-  panelRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingHorizontal: 10 },
+  panelEmpty: { paddingHorizontal: SPACE.md, paddingVertical: SPACE.md, textAlign: 'center' },
+  panelRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: TOUCH, paddingHorizontal: SPACE.md },
   everyone: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   panelText: { flex: 1, minWidth: 0 },
-  panelHandle: { fontSize: 13.5, fontWeight: '600' },
-  panelLabel: { fontSize: 11.5 },
 });

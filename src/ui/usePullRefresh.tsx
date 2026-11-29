@@ -1,8 +1,8 @@
 /**
- * Branded pull-to-refresh: the platform pull gesture, the particle loader as its face.
+ * Branded pull-to-refresh: the platform pull gesture, the beUI loader as its face.
  *
  * The gesture and its accessibility stay native (RefreshControl holds the inset while a refresh
- * runs). On iOS the native spinner is hidden and the rose-curve Loader grows with the finger above
+ * runs). On iOS the native spinner is hidden and the loader grows with the finger above
  * the list, then spins at full size for the run. Android reports no overscroll distance to drive a
  * custom indicator with, so it keeps the platform spinner tinted to the skin's accent.
  */
@@ -11,9 +11,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, t
 import { Platform, RefreshControl, StyleSheet, type NativeScrollEvent, type NativeSyntheticEvent, type RefreshControlProps } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
+import { Loader } from '../components/loader/index.ts';
 import { mixPct } from './color.ts';
 import { PULL_RELEASE_DP, pullArmed, pullSpinner } from './pullRefresh.ts';
-import { Loader } from './loaders/Loader.tsx';
 import { useTokens } from './tokens.ts';
 
 /** the pull that arms the loader at full size; the native control fires around the same distance */
@@ -24,7 +24,7 @@ const SETTLE_MS = 800;
 const MAX_DP = 128;
 /** the indicator's height while the refresh runs */
 const REST_DP = 64;
-const LOADER_DP = 30;
+const LOADER_DP = 16;
 
 type ScrollEvent = NativeSyntheticEvent<NativeScrollEvent>;
 
@@ -117,11 +117,11 @@ export function usePullRefresh({ refreshing, onRefresh, enabled = true }: Args):
       Platform.OS === 'ios' && active ? (
         <Animated.View style={[styles.wrap, bodyStyle]}>
           <Animated.View style={loaderStyle}>
-            <Loader size={LOADER_DP} color={mixPct(t.uiAccent, 0.7, 'transparent')} label="Refreshing" />
+            <Loader size={LOADER_DP} color={mixPct(t.uiAccent, 0.7, 'transparent')} label={spinning ? 'Refreshing' : 'Pull to refresh'} />
           </Animated.View>
         </Animated.View>
       ) : undefined,
-    [active, bodyStyle, loaderStyle, t.uiAccent],
+    [active, bodyStyle, loaderStyle, spinning, t.uiAccent],
   );
 
   const refreshControl = useMemo(

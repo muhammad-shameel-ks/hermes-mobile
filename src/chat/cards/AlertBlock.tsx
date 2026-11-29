@@ -1,18 +1,13 @@
 /**
- * A GitHub-style alert (`> [!NOTE]`, tip, important, warning, caution) as the
- * desktop's callout: a tinted heading over the quote's body. The marker is read
- * from the rendered children the way the desktop reads it, and stripped from the
- * first text that carries it.
+ * A GitHub-style alert (`> [!NOTE]`, tip, important, warning, caution) as beUI's
+ * Alert surface: the library owns the icon, tone and folding animation; this
+ * file only reads the marker and strips it from the body.
  */
 
 import { Children, cloneElement, isValidElement, type ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
 
-import { Codicon, type CodiconName } from '../../ui/Codicon.tsx';
-import { mixPct } from '../../ui/color.ts';
-import { useTokens } from '../../ui/tokens.ts';
-import { AlertGlyph } from '../../ui/ToolIcon.tsx';
-import { ALERT_ACCENT, ALERT_LABEL, ALERT_MARKER_RE, alertTypeOf, type AlertType } from '../alert.ts';
+import { Alert, AlertContent, AlertDescription, AlertIcon, AlertTitle } from '../../components/alert/index.ts';
+import { ALERT_LABEL, ALERT_MARKER_RE, alertTypeOf, type AlertType } from '../alert.ts';
 
 function firstText(node: ReactNode): string {
   if (typeof node === 'string') return node;
@@ -24,7 +19,7 @@ function firstText(node: ReactNode): string {
     }
     return '';
   }
-  if (isValidElement(node)) return firstText((node.props as { children?: ReactNode }).children);
+  if (isValidElement<{ children?: ReactNode }>(node)) return firstText(node.props.children);
   return '';
 }
 
@@ -36,8 +31,8 @@ function stripMarker(node: ReactNode, state: { done: boolean }): ReactNode {
     return replaced;
   }
   if (Array.isArray(node)) return node.map((child) => stripMarker(child, state));
-  if (isValidElement(node)) {
-    const children = (node.props as { children?: ReactNode }).children;
+  if (isValidElement<{ children?: ReactNode }>(node)) {
+    const { children } = node.props;
     if (children == null) return node;
     return cloneElement(node, undefined, ...Children.toArray(stripMarker(children, state)));
   }
@@ -50,29 +45,22 @@ export function extractAlert(children: ReactNode): { type: AlertType; body: Reac
   return type ? { type, body: stripMarker(children, { done: false }) } : null;
 }
 
-const ICON: Record<AlertType, CodiconName | null> = { caution: 'warning', important: null, note: 'info', tip: 'zap', warning: 'warning' };
+const VARIANT: Record<AlertType, 'default' | 'info' | 'success' | 'warning' | 'destructive'> = {
+  caution: 'destructive',
+  important: 'default',
+  note: 'info',
+  tip: 'success',
+  warning: 'warning',
+};
 
 export function AlertBlock({ type, children }: { type: AlertType; children: ReactNode }) {
-  const t = useTokens();
-  const accent = ALERT_ACCENT[type][t.renderedMode];
-  const icon = ICON[type];
   return (
-    <View
-      style={[
-        styles.box,
-        { borderColor: t.uiStrokeTertiary, backgroundColor: mixPct(t.uiTextPrimary, 0.06, 'transparent'), borderRadius: t.radius['3xl'] },
-      ]}
-    >
-      <View style={styles.head}>
-        {icon ? <Codicon name={icon} size={16} color={accent} /> : <AlertGlyph size={16} color={accent} />}
-        <Text style={{ color: accent, fontSize: 13, fontWeight: '600' }}>{ALERT_LABEL[type]}</Text>
-      </View>
-      {children}
-    </View>
+    <Alert variant={VARIANT[type]} defaultOpen className="my-2 rounded-3xl border border-border">
+      <AlertIcon />
+      <AlertContent>
+        <AlertTitle>{ALERT_LABEL[type]}</AlertTitle>
+        <AlertDescription>{children}</AlertDescription>
+      </AlertContent>
+    </Alert>
   );
 }
-
-const styles = StyleSheet.create({
-  box: { borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 8, marginVertical: 8 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
-});

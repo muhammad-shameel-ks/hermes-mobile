@@ -6,9 +6,15 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import type { NativeSyntheticEvent, TextInput, TextInputSelectionChangeEventData } from 'react-native';
+import type { NativeSyntheticEvent, TextInputSelectionChangeEventData } from 'react-native';
 
 import { detectTrigger, replaceToken, triggerStaysOpen, type Trigger } from './slash.ts';
+
+/** the parts of the composer field the trigger engine drives: focus and a movable caret */
+export type ComposerInput = {
+  focus: () => void;
+  setSelection?: (start: number, end: number) => void;
+};
 
 /** what the sheets need to reach the gateway for the open chat */
 export type SheetScope = {
@@ -35,7 +41,7 @@ export function useComposerTriggers({
 }: {
   text: string;
   setText: (text: string) => void;
-  inputRef: RefObject<TextInput | null>;
+  inputRef: RefObject<ComposerInput | null>;
   onSheet: (sheet: ComposerSheet | null) => void;
 }) {
   const [selection, setSelection] = useState<Selection>({ start: 0, end: 0 });

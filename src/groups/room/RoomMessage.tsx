@@ -4,6 +4,9 @@
  * in `memo` with a value comparator because `buildTimeline` has no per-row cache of its own: whenever a
  * new event arrives it rebuilds every row fresh, so comparing by content (not by the row object's
  * identity) is what keeps an unaffected row from re-rendering.
+ *
+ * Rows are laid out with beUI's Message/MessageBubble vocabulary: a member turn is an assistant row with
+ * its avatar and header, the reader's is a trailing tinted bubble, and a system note is a marker.
  */
 import { memo } from 'react';
 import { StyleSheet, Text, View, type TextStyle } from 'react-native';
@@ -11,15 +14,17 @@ import { StyleSheet, Text, View, type TextStyle } from 'react-native';
 import type { Bot } from '../../bots/roster.ts';
 import { Markdown } from '../../chat/Markdown.tsx';
 import { shallowEqualArray } from '../../chat/selector.ts';
+import { Message, MessageAvatar, MessageContent, MessageHeader, MessageMarker, MessageStatus } from '../../components/message/index.ts';
+import { MessageBubble } from '../../components/message-bubble/index.ts';
 import { Codicon } from '../../ui/Codicon.tsx';
 import { useTokens, type Tokens } from '../../ui/tokens.ts';
 import { splitMentions, type GroupMember, type TimelineRow } from '../rooms.ts';
 import { MemberAvatar } from './MemberAvatar.tsx';
 
-/** the app's side rhythm (ChatScreen/TranscriptPane `SIDE_INSET`), duplicated rather than imported so a
- * group room never pulls assistant-ui in through TranscriptPane's module */
+/** the app's side rhythm (ChatScreen/TranscriptPane `SIDE_INSET`) */
 const SIDE_INSET = 24;
-const AVATAR = 30;
+/** beUI's MessageAvatar sits at 28 points; match it so continued rows keep the text column aligned */
+const AVATAR = 28;
 
 /** `at` is epoch seconds, as every other timestamp in this codebase is */
 function timeLabel(at: number): string {
@@ -74,21 +79,23 @@ function MentionText({
 
 function UserRow({ row, members, t }: { row: Extract<TimelineRow, { kind: 'user' }>; members: readonly GroupMember[]; t: Tokens }) {
   return (
-    <View style={styles.userRow}>
-      <View style={[styles.bubble, { backgroundColor: t.uiChatBubbleBackground, borderRadius: t.radius['3xl'] }]}>
-        {row.text ? (
-          <MentionText text={row.text} members={members} color={t.uiTextPrimary} mentionColor={t.uiAccent} style={{ fontSize: t.type.text, lineHeight: t.type.lineHeight }} />
-        ) : null}
-        {row.files.length > 0 ? (
-          <View style={styles.files}>
-            {row.files.map((name) => (
-              <FileChip key={name} name={name} t={t} />
-            ))}
-          </View>
-        ) : null}
-      </View>
-      <Text style={[styles.time, styles.timeRight, { color: t.uiTextQuaternary }]}>{timeLabel(row.at)}</Text>
-    </View>
+    <Message from="user">
+      <MessageContent>
+        <MessageBubble variant="tint">
+          {row.text ? (
+            <MentionText text={row.text} members={members} color={t.uiTextPrimary} mentionColor={t.uiAccent} style={{ fontSize: t.type.text, lineHeight: t.type.lineHeight }} />
+          ) : null}
+          {row.files.length > 0 ? (
+            <View style={styles.files}>
+              {row.files.map((name) => (
+                <FileChip key={name} name={name} t={t} />
+              ))}
+            </View>
+          ) : null}
+        </MessageBubble>
+        <MessageStatus time={timeLabel(row.at)} showLabel={false} />
+      </MessageContent>
+    </Message>
   );
 }
 
@@ -107,16 +114,20 @@ function MemberRow({
 }) {
   const label = row.member?.label ?? row.speaker;
   return (
-    <View style={styles.memberRow}>
-      <View style={styles.memberLead}>{!continued ? <MemberAvatar profile={row.member?.profile ?? ''} label={label} size={AVATAR} roster={roster} loadImage={loadImage} /> : null}</View>
-      <View style={styles.memberBody}>
+    <Message from="assistant">
+      {!continued ? (
+        <MemberAvatar profile={row.member?.profile ?? ''} label={label} size={AVATAR} roster={roster} loadImage={loadImage} />
+      ) : (
+        <MessageAvatar placeholder />
+      )}
+      <MessageContent>
         {!continued ? (
-          <View style={styles.memberHeader}>
+          <MessageHeader>
             <Text numberOfLines={1} style={[styles.speaker, { color: t.uiTextSecondary }]}>
               {label}
             </Text>
             <Text style={[styles.time, { color: t.uiTextQuaternary }]}>{timeLabel(row.at)}</Text>
-          </View>
+          </MessageHeader>
         ) : null}
         {row.text ? <Markdown text={row.text} /> : null}
         {row.files.length > 0 ? (
@@ -126,17 +137,17 @@ function MemberRow({
             ))}
           </View>
         ) : null}
-      </View>
-    </View>
+      </MessageContent>
+    </Message>
   );
 }
 
 function NoteRow({ row, t }: { row: Extract<TimelineRow, { kind: 'note' }>; t: Tokens }) {
   const color = row.tone === 'error' ? t.dtDestructive : t.uiTextTertiary;
   return (
-    <View style={styles.noteRow}>
+    <MessageMarker>
       <Text style={[styles.noteText, { color }]}>{row.text}</Text>
-    </View>
+    </MessageMarker>
   );
 }
 
@@ -179,18 +190,10 @@ export const RoomMessageRow = memo(RoomMessageRowImpl, sameRow);
 
 const styles = StyleSheet.create({
   row: { paddingHorizontal: SIDE_INSET, paddingVertical: 3 },
-  userRow: { alignItems: 'flex-end' },
-  bubble: { maxWidth: '84%', paddingHorizontal: 14, paddingVertical: 9, gap: 6 },
   files: { gap: 4, marginTop: 4 },
   file: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   fileName: { fontSize: 12, flexShrink: 1 },
   time: { fontSize: 10.5 },
-  timeRight: { marginTop: 3, marginRight: 2 },
-  memberRow: { flexDirection: 'row' },
-  memberLead: { width: AVATAR, alignItems: 'center' },
-  memberBody: { flex: 1, minWidth: 0, marginLeft: 8, gap: 2 },
-  memberHeader: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginBottom: 1 },
   speaker: { fontSize: 12.5, fontWeight: '600', flexShrink: 1 },
-  noteRow: { alignItems: 'center', paddingVertical: 4 },
   noteText: { fontSize: 12.5, lineHeight: 17, textAlign: 'center' },
 });

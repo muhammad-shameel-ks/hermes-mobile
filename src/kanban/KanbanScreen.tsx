@@ -10,17 +10,24 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { Alert, StyleSheet, Text, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { FlatList } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { OverlayScreen } from '../app/overlay.tsx';
+import { Alert as BeuiAlert, AlertContent, AlertDescription, AlertIcon, AlertTitle } from '../components/alert/index.ts';
+import { Button } from '../components/button/index.ts';
+import { Card } from '../components/card/index.ts';
+import { Input } from '../components/input/index.ts';
+import { Loader } from '../components/loader/index.ts';
 import { gateway } from '../files/gateway.ts';
 import { errorMessage } from '../files/rest.ts';
-import { EmptyState, ErrorBanner, HeaderAction, Loading, useToast } from '../files/ui.tsx';
+import { useToast } from '../files/ui.tsx';
+import { IconButton } from '../ui/beui/primitives.tsx';
 import { Codicon } from '../ui/Codicon.tsx';
 import { mixPct } from '../ui/color.ts';
 import { press } from '../ui/haptics.ts';
+import { PAGE_INSET, ROUND, SPACE, TOUCH, TYPE } from '../ui/native.ts';
 import { ActionSheet, type SheetAction } from '../ui/Sheet.tsx';
 import { useTokens } from '../ui/tokens.ts';
 import { DragGhost, DropDock, useBoardDrag, type DragOutcome } from './board/drag.tsx';
@@ -372,14 +379,19 @@ export default function KanbanScreen({ onClose, onOpenTask, onNewTask }: Props) 
 
   const body = () => {
     if (!board) {
-      if (error && isPluginOff(error)) return <EmptyState title={K.pluginOff} body={K.pluginOffBody} primary={{ label: 'Retry', onPress: () => void live.refresh() }} />;
-      if (error) return <EmptyState title={errorMessage(error)} tone="warning" primary={{ label: 'Retry', onPress: () => void live.refresh() }} />;
-      return <Loading label="Loading board…" />;
+      if (error && isPluginOff(error)) return <BoardEmpty title={K.pluginOff} body={K.pluginOffBody} primary={{ label: 'Retry', onPress: () => void live.refresh() }} />;
+      if (error) return <BoardEmpty title={errorMessage(error)} tone="warning" primary={{ label: 'Retry', onPress: () => void live.refresh() }} />;
+      return (
+        <View style={styles.center} accessibilityRole="progressbar" accessibilityLabel="Loading board…">
+          <Loader variant="spinner" size={22} label="Loading board…" style={styles.loader} />
+          <Text style={[TYPE.caption, { color: t.uiTextTertiary, marginTop: SPACE.sm }]}>Loading board…</Text>
+        </View>
+      );
     }
     if (total === 0) {
       const narrowed = filtersActive(filters) || archived;
       return (
-        <EmptyState
+        <BoardEmpty
           title={narrowed ? K.noMatch : K.noTasks}
           primary={{ label: K.newTask, onPress: () => newTask('triage') }}
           secondary={narrowed ? { label: 'Clear filters', onPress: () => (setFilters(NO_FILTERS), setArchived(false)) } : undefined}
@@ -390,12 +402,12 @@ export default function KanbanScreen({ onClose, onOpenTask, onNewTask }: Props) 
       <>
         <LaneRail segments={segments} active={activeIndex} onSelect={selectLane} />
         {!prefs.introDismissed ? (
-          <View style={[styles.intro, { backgroundColor: t.uiBgQuinary, borderRadius: t.radius.lg }]}>
-            <Text style={[styles.introText, { color: t.uiTextSecondary }]}>{K.intro}</Text>
-            <Pressable onPress={() => setKanbanPrefs({ introDismissed: true })} hitSlop={8} accessibilityRole="button" style={styles.introButton}>
-              <Text style={{ color: t.uiTextPrimary, fontSize: 12.5, fontWeight: '600' }}>{K.introGotIt}</Text>
-            </Pressable>
-          </View>
+          <Card variant="muted" size="compact" className="gap-2" style={styles.intro}>
+            <Text style={[TYPE.caption, { color: t.uiTextSecondary }]}>{K.intro}</Text>
+            <Button size="sm" variant="ghost" onPress={() => setKanbanPrefs({ introDismissed: true })} style={styles.introButton}>
+              {K.introGotIt}
+            </Button>
+          </Card>
         ) : null}
         <FlatList
           ref={pager}
@@ -421,65 +433,67 @@ export default function KanbanScreen({ onClose, onOpenTask, onNewTask }: Props) 
     <OverlayScreen
       title={K.title}
       onBack={onClose}
+      largeTitle
       trailing={
         <View style={styles.actions}>
-          <HeaderAction icon="search" label={K.filterCards} onPress={() => setSearching((on) => !on)} />
+          <IconButton icon="search" label={K.filterCards} onPress={() => setSearching((on) => !on)} color={searching ? t.uiAccent : undefined} />
           <View>
-            <HeaderAction icon="filter" label={K.filters} onPress={() => openSheet('filters')} disabled={!board} />
+            <IconButton icon="filter" label={K.filters} onPress={() => board && openSheet('filters')} color={filtering ? t.uiAccent : undefined} />
             {filtering ? <View pointerEvents="none" style={[styles.badge, { backgroundColor: t.uiAccent }]} /> : null}
           </View>
-          <HeaderAction icon="add" label={K.newTask} onPress={() => newTask('triage')} disabled={!board} />
+          <IconButton icon="add" label={K.newTask} onPress={() => board && newTask('triage')} />
         </View>
       }
     >
       <View ref={drag.rootRef} onLayout={drag.measureRoot} style={styles.root} collapsable={false}>
         {searching ? (
-          <View style={[styles.bar, { borderBottomColor: t.uiStrokeQuaternary }]}>
-            <Codicon name="search" size={14} color={t.uiTextTertiary} />
-            <TextInput
+          <View style={styles.searchRow}>
+            <Input
               autoFocus
               value={filters.search}
               onChangeText={(search) => setFilters((f) => ({ ...f, search }))}
               placeholder={K.filterCards}
-              placeholderTextColor={t.uiTextQuaternary}
               autoCapitalize="none"
               autoCorrect={false}
               returnKeyType="search"
               accessibilityLabel={K.filterCards}
-              style={[styles.search, { color: t.uiTextPrimary }]}
+              leftIcon={(props) => <Codicon name="search" size={props.size} color={props.color as string} />}
+              className="flex-1"
             />
-            <Pressable
+            <IconButton
+              icon="close"
+              label="Close search"
               onPress={() => {
                 setFilters((f) => ({ ...f, search: '' }));
                 setSearching(false);
               }}
-              hitSlop={10}
-              accessibilityRole="button"
-              accessibilityLabel="Close search"
-            >
-              <Codicon name="close" size={14} color={t.uiTextTertiary} />
-            </Pressable>
+            />
           </View>
         ) : (
-          <Pressable
+          <Card
+            variant="muted"
+            size="compact"
+            className="gap-0 py-0"
             onPress={() => openSheet('boards')}
             accessibilityRole="button"
             accessibilityLabel={`${K.switchBoard}: ${boardName}`}
-            style={({ pressed }) => [styles.bar, { borderBottomColor: t.uiStrokeQuaternary }, pressed && { backgroundColor: t.uiRowActiveBackground }]}
+            style={styles.boardCard}
           >
-            <Codicon name="project" size={14} color={t.uiTextTertiary} />
-            <Text numberOfLines={1} style={[styles.boardName, { color: t.uiTextPrimary }]}>
-              {boardName}
-            </Text>
-            <Codicon name="chevron-down" size={12} color={t.uiTextTertiary} />
-            {board ? (
-              <View style={[styles.total, { backgroundColor: mixPct(t.uiBase, 0.08, 'transparent'), borderRadius: t.radius.full }]}>
-                <Text style={{ color: t.uiTextTertiary, fontSize: 11, fontVariant: ['tabular-nums'] }}>{total}</Text>
-              </View>
-            ) : null}
-          </Pressable>
+            <View style={styles.boardRow}>
+              <Codicon name="project" size={16} color={t.uiTextTertiary} />
+              <Text numberOfLines={1} style={[TYPE.label, styles.boardName, { color: t.uiTextPrimary }]}>
+                {boardName}
+              </Text>
+              <Codicon name="chevron-down" size={12} color={t.uiTextTertiary} />
+              {board ? (
+                <View style={[styles.total, { backgroundColor: mixPct(t.uiBase, 0.08, 'transparent'), borderRadius: ROUND.pill }]}>
+                  <Text style={[TYPE.micro, { color: t.uiTextTertiary, fontVariant: ['tabular-nums'] }]}>{total}</Text>
+                </View>
+              ) : null}
+            </View>
+          </Card>
         )}
-        {error && board ? <ErrorBanner text={errorMessage(error)} /> : null}
+        {error && board ? <BoardError text={errorMessage(error)} /> : null}
         {body()}
 
         {drag.dragging ? <DropDock lanes={lanes} counts={counts} own={draggedTask?.status} hovered={drag.hovered} setRect={drag.setRect} /> : null}
@@ -560,16 +574,75 @@ export default function KanbanScreen({ onClose, onOpenTask, onNewTask }: Props) 
   );
 }
 
+type EmptyAction = { label: string; onPress: () => void };
+
+/** The board's empty and refused states on a beUI card. */
+function BoardEmpty({
+  title,
+  body,
+  primary,
+  secondary,
+  tone = 'neutral',
+}: {
+  title: string;
+  body?: string;
+  primary?: EmptyAction;
+  secondary?: EmptyAction;
+  tone?: 'neutral' | 'warning';
+}) {
+  const t = useTokens();
+  return (
+    <View style={styles.center}>
+      <Card variant="muted" size="compact" className="items-center gap-2" style={styles.emptyCard}>
+        <Codicon name={tone === 'warning' ? 'warning' : 'project'} size={26} color={tone === 'warning' ? t.uiYellow : t.uiTextTertiary} />
+        <Text style={[TYPE.title, { color: t.uiTextPrimary, textAlign: 'center' }]}>{title}</Text>
+        {body ? <Text style={[TYPE.body, { color: t.uiTextTertiary, textAlign: 'center' }]}>{body}</Text> : null}
+        {primary || secondary ? (
+          <View style={styles.emptyActions}>
+            {primary ? (
+              <Button size="md" variant={tone === 'warning' ? 'secondary' : 'primary'} onPress={primary.onPress}>
+                {primary.label}
+              </Button>
+            ) : null}
+            {secondary ? (
+              <Button size="md" variant="ghost" onPress={secondary.onPress}>
+                {secondary.label}
+              </Button>
+            ) : null}
+          </View>
+        ) : null}
+      </Card>
+    </View>
+  );
+}
+
+/** A refused read or stale board: beUI's destructive alert, above the board. */
+function BoardError({ text }: { text: string }) {
+  return (
+    <BeuiAlert variant="destructive" className="mx-4 mt-2" accessibilityRole="alert">
+      <AlertIcon />
+      <AlertContent>
+        <AlertTitle>Board cannot refresh</AlertTitle>
+        <AlertDescription>{text}</AlertDescription>
+      </AlertContent>
+    </BeuiAlert>
+  );
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  actions: { flexDirection: 'row', alignItems: 'center' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: PAGE_INSET },
+  loader: { alignSelf: 'center' },
+  emptyCard: { width: '100%', maxWidth: 420 },
+  emptyActions: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingTop: SPACE.xs },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
   badge: { position: 'absolute', top: 9, right: 8, width: 6, height: 6, borderRadius: 3 },
-  bar: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 16, borderBottomWidth: StyleSheet.hairlineWidth },
-  boardName: { fontSize: 14, fontWeight: '600', flexShrink: 1 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, marginHorizontal: PAGE_INSET, marginTop: SPACE.sm, marginBottom: SPACE.xs },
+  boardCard: { marginHorizontal: PAGE_INSET, marginTop: SPACE.sm, marginBottom: SPACE.xs },
+  boardRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, minHeight: TOUCH, paddingHorizontal: SPACE.lg },
+  boardName: { flexShrink: 1 },
   total: { paddingHorizontal: 7, paddingVertical: 1, marginLeft: 2 },
-  search: { flex: 1, fontSize: 15, paddingVertical: 8 },
-  intro: { marginHorizontal: 12, marginTop: 10, paddingHorizontal: 12, paddingVertical: 10, gap: 8 },
-  introText: { fontSize: 12.5, lineHeight: 18 },
-  introButton: { alignSelf: 'flex-start' },
+  intro: { marginHorizontal: PAGE_INSET, marginTop: SPACE.sm },
+  introButton: { alignSelf: 'flex-end', minHeight: 32 },
   pager: { flex: 1 },
 });

@@ -1,83 +1,41 @@
 /**
- * A read-only unified diff, painted natively: monospace rows tinted by kind with
- * a 2px gutter accent, the desktop's add and remove tokens, no `+/-` gutter and
- * no hunk headers. Colour only - there is no highlighter on the phone. Long
- * lines scroll sideways as one block; a long diff folds to the desktop's 12rem
- * box and opens on demand rather than giving the transcript an inner scroller.
+ * A read-only unified diff through beUI's File Diff: a file header with the
+ * live +/- counts, fixed line-number gutters and tinted rows, unchanged runs
+ * folded with a tap, long lines scrolling sideways, and the whole change
+ * scrolling vertically past the fold height. Colour only - the phone has no
+ * highlighter, so lines render as plain text.
  */
 
-import { memo, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { ScrollView } from 'react-native-gesture-handler';
+import { memo, useMemo } from 'react';
 
-import { MONO, useTokens } from '../../ui/tokens.ts';
-import { inlineDiffRows, type DiffKind } from '../../review/diff.ts';
+import { FileDiff, type FileDiffLine } from '../../components/file-diff/index.ts';
+import { displayLine } from '../../files/text.ts';
+import { inlineDiffRows } from '../../review/diff.ts';
 
-const FONT_SIZE = 11.2;
-const LINE_HEIGHT = FONT_SIZE * 1.625;
-const ROW_HEIGHT = LINE_HEIGHT + 2;
-const FOLDED_HEIGHT = 192;
-const FOLDED_ROWS = Math.floor(FOLDED_HEIGHT / ROW_HEIGHT);
-/** a diff past this many rows stops rendering; the rest is a count */
-const MAX_ROWS = 800;
+const GIT_FILE = /^diff --git a\/(.+?) b\//m;
+const NEW_FILE = /^\+\+\+ b\/(.+?)(?:\t|$)/m;
+const OLD_FILE = /^--- a\/(.+?)(?:\t|$)/m;
+
+/** the path a git or unified header names, else a neutral label */
+function diffFile(diff: string): string {
+  const match = GIT_FILE.exec(diff) ?? NEW_FILE.exec(diff) ?? OLD_FILE.exec(diff);
+  return match?.[1]?.trim() || 'Diff';
+}
+
+const toLines = (diff: string): FileDiffLine[] =>
+  inlineDiffRows(diff).map((row, index) => ({
+    id: String(index),
+    type: row.kind === 'add' ? 'added' : row.kind === 'remove' ? 'removed' : 'context',
+    oldLine: row.oldNo,
+    newLine: row.newNo,
+    content: displayLine(row.text),
+  }));
 
 function DiffViewImpl({ diff }: { diff: string }) {
-  const t = useTokens();
-  const lines = useMemo(() => inlineDiffRows(diff), [diff]);
-  const [open, setOpen] = useState(false);
-  const [width, setWidth] = useState(0);
+  const lines = useMemo(() => toLines(diff), [diff]);
+  const file = useMemo(() => diffFile(diff), [diff]);
 
-  const foldable = lines.length > FOLDED_ROWS;
-  const count = open ? Math.min(lines.length, MAX_ROWS) : foldable ? FOLDED_ROWS : lines.length;
-  const hidden = lines.length - count;
-
-  // The row elements are built once per (diff, fold state, theme): the width measurement and every
-  // other re-render hands React the same element objects, which it skips instead of diffing up to
-  // MAX_ROWS rows.
-  const rows = useMemo(() => {
-    const tint = {
-      add: [styles.row, { borderLeftColor: t.uiDiffAddBorder, backgroundColor: t.uiDiffAddBackground }],
-      remove: [styles.row, { borderLeftColor: t.uiDiffRemoveBorder, backgroundColor: t.uiDiffRemoveBackground }],
-      context: [styles.row, { borderLeftColor: 'transparent' }],
-    } satisfies Record<DiffKind, unknown>;
-    const ink = {
-      add: [styles.text, { color: t.uiDiffAddForeground }],
-      remove: [styles.text, { color: t.uiDiffRemoveForeground }],
-      context: [styles.text, { color: t.uiTextSecondary }],
-    } satisfies Record<DiffKind, unknown>;
-    return lines.slice(0, count).map((line, index) => (
-      <View key={index} style={tint[line.kind]}>
-        <Text style={ink[line.kind]}>{line.text || ' '}</Text>
-      </View>
-    ));
-  }, [lines, count, t]);
-
-  return (
-    <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
-      <ScrollView horizontal nestedScrollEnabled showsHorizontalScrollIndicator={false}>
-        <View style={{ minWidth: width }}>{rows}</View>
-      </ScrollView>
-      {foldable ? (
-        <Pressable
-          onPress={() => setOpen((value) => !value)}
-          hitSlop={6}
-          accessibilityRole="button"
-          accessibilityLabel={open ? 'Fold diff' : 'Show the whole diff'}
-          style={styles.more}
-        >
-          <Text style={{ color: t.uiTextTertiary, fontSize: t.type.tool }}>
-            {open ? (hidden > 0 ? `Fold · ${hidden} more lines not shown` : 'Fold') : `Show ${hidden} more lines`}
-          </Text>
-        </Pressable>
-      ) : null}
-    </View>
-  );
+  return <FileDiff file={file} lines={lines} status="complete" language="text" maxHeight={240} />;
 }
 
 export const DiffView = memo(DiffViewImpl);
-
-const styles = StyleSheet.create({
-  row: { borderLeftWidth: 2, paddingHorizontal: 10, paddingVertical: 1 },
-  text: { fontFamily: MONO, fontSize: FONT_SIZE, lineHeight: LINE_HEIGHT },
-  more: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 6 },
-});

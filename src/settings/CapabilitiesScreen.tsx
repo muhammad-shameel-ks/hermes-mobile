@@ -6,12 +6,17 @@
  * and the skills hub stay on the desktop.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { usePullRefresh } from '../ui/usePullRefresh.tsx';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+
+import { Alert, AlertAction, AlertContent, AlertDescription, AlertIcon, AlertTitle } from '../components/alert/index.ts';
+import { Input } from '../components/input/index.ts';
+import { Loader } from '../components/loader/index.ts';
+import { Tabs, TabsList, TabsTrigger } from '../components/tabs/index.ts';
 import { OverlayScreen } from '../app/overlay.tsx';
 import { errorText } from '../gateway/http.ts';
+import { RowDivider, SectionCard } from '../ui/beui/primitives.tsx';
+import { PAGE_INSET, SPACE, TOUCH, TYPE } from '../ui/native.ts';
 import { useTokens } from '../ui/tokens.ts';
 import {
   categoryFor,
@@ -28,8 +33,7 @@ import {
   type ToolsetInfo,
 } from './capabilities.ts';
 import { useSettings } from './context.tsx';
-import { ActionButton, Pill } from './primitives.tsx';
-import { GlyphSpinner } from '../ui/loaders/GlyphSpinner.tsx';
+import { ActionButton, Pill, SettingsContent } from './primitives.tsx';
 
 type Tab = 'skills' | 'toolsets' | 'connectors';
 
@@ -87,7 +91,6 @@ const pickServers = (raw: unknown) => asArray<McpServerSummary>((raw as { server
 
 export default function CapabilitiesScreen({ onBack }: { onBack: () => void }) {
   const t = useTokens();
-  const insets = useSafeAreaInsets();
   const { snapshot } = useSettings();
   const [tab, setTab] = useState<Tab>('skills');
   const [query, setQuery] = useState('');
@@ -103,7 +106,6 @@ export default function CapabilitiesScreen({ onBack }: { onBack: () => void }) {
     reload();
     setTimeout(() => setPulling(false), 600);
   }, [reload]);
-  const pull = usePullRefresh({ refreshing: pulling || active.kind === 'loading', onRefresh: onPull });
   const counts: Record<Tab, number | null> = {
     skills: skills.kind === 'ready' ? skills.items.length : null,
     toolsets: toolsets.kind === 'ready' ? visibleToolsetCount(toolsets.items) : null,
@@ -118,73 +120,71 @@ export default function CapabilitiesScreen({ onBack }: { onBack: () => void }) {
   }, [active.kind, tab, query, skills, toolsets, servers]);
 
   const placeholder = tab === 'skills' ? COPY.searchSkills : tab === 'toolsets' ? COPY.searchToolsets : COPY.searchConnectors;
+  const emptyTitle = tab === 'skills' ? COPY.noSkillsTitle : tab === 'toolsets' ? COPY.noToolsetsTitle : COPY.noConnectors;
+  const emptyDescription = query ? COPY.nothingMatches(query) : tab === 'skills' ? COPY.noSkillsDesc : tab === 'toolsets' ? COPY.noToolsetsDesc : '';
 
   return (
     <OverlayScreen title="Capabilities" onBack={onBack}>
-      <View style={styles.tabs} accessibilityRole="tablist">
-        {(Object.keys(COPY.tabs) as Tab[]).map((value) => {
-          const selected = value === tab;
-          return (
-            <Pressable
-              key={value}
-              onPress={() => setTab(value)}
-              accessibilityRole="tab"
-              accessibilityState={{ selected }}
-              style={[styles.tab, selected && { backgroundColor: t.uiRowActiveBackground, borderRadius: t.radius['2xl'] }]}
-            >
-              <Text style={{ color: selected ? t.uiTextPrimary : t.uiTextTertiary, fontSize: 13, fontWeight: '500' }}>{COPY.tabs[value]}</Text>
-              {counts[value] !== null ? <Text style={{ color: t.uiTextQuaternary, fontSize: 11 }}>{counts[value]}</Text> : null}
-            </Pressable>
-          );
-        })}
+      <View style={styles.chrome}>
+        <Tabs value={tab} onValueChange={(next) => setTab(next as Tab)} variant="segment">
+          <TabsList>
+            {(Object.keys(COPY.tabs) as Tab[]).map((value) => (
+              <TabsTrigger key={value} value={value}>
+                {counts[value] === null ? COPY.tabs[value] : `${COPY.tabs[value]} · ${counts[value]}`}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+        <Input
+          value={query}
+          onChangeText={setQuery}
+          placeholder={placeholder}
+          autoCorrect={false}
+          autoCapitalize="none"
+          clearButtonMode="while-editing"
+          accessibilityLabel={placeholder}
+        />
       </View>
-      <TextInput
-        value={query}
-        onChangeText={setQuery}
-        placeholder={placeholder}
-        placeholderTextColor={t.uiTextQuaternary}
-        autoCorrect={false}
-        autoCapitalize="none"
-        clearButtonMode="while-editing"
-        accessibilityLabel={placeholder}
-        style={[styles.search, { color: t.uiTextPrimary, backgroundColor: t.uiBgTertiary, borderRadius: t.radius['2xl'] }]}
-      />
+
       {active.kind === 'loading' ? (
         <View style={styles.center}>
-          <GlyphSpinner size={14} color={t.uiTextTertiary} />
-          <Text style={{ color: t.uiTextTertiary, fontSize: t.type.caption, marginTop: 8 }}>{COPY.loading}</Text>
+          <Loader size={20} color={t.uiTextTertiary} label={COPY.loading} />
+          <Text style={[TYPE.caption, { color: t.uiTextTertiary, marginTop: SPACE.sm }]}>{COPY.loading}</Text>
         </View>
       ) : active.kind === 'error' ? (
         <View style={styles.center}>
-          <Text style={{ color: t.uiTextPrimary, fontSize: t.type.text, fontWeight: '500' }}>{COPY.loadFailed}</Text>
-          <Text style={{ color: t.uiTextTertiary, fontSize: t.type.caption, marginVertical: 8, textAlign: 'center' }}>{active.message}</Text>
-          <ActionButton label={COPY.refresh} icon="sync" variant="secondary" onPress={reload} />
+          <Alert variant="destructive" open style={styles.alert}>
+            <AlertIcon />
+            <AlertContent>
+              <AlertTitle>{COPY.loadFailed}</AlertTitle>
+              <AlertDescription accessibilityLiveRegion="polite">{active.message}</AlertDescription>
+              <AlertAction>
+                <ActionButton label={COPY.refresh} icon="sync" variant="secondary" onPress={reload} />
+              </AlertAction>
+            </AlertContent>
+          </Alert>
         </View>
       ) : (
-        <FlatList
-          data={rows}
-          keyExtractor={(row) => row.key}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: insets.bottom + 24 }}
-          refreshControl={pull.refreshControl}
-          onScroll={pull.track}
-          scrollEventThrottle={16}
-          ListEmptyComponent={
+        <SettingsContent refreshing={pulling} onRefresh={onPull}>
+          {rows.length ? (
+            <>
+              <SectionCard>
+                {rows.map((row, index) => (
+                  <Fragment key={row.key}>
+                    {index > 0 ? <RowDivider inset={SPACE.lg} /> : null}
+                    {row.kind === 'skill' ? <SkillRow skill={row.skill} /> : row.kind === 'toolset' ? <ToolsetRow toolset={row.toolset} /> : <ServerRow server={row.server} />}
+                  </Fragment>
+                ))}
+              </SectionCard>
+              <Text style={[TYPE.micro, styles.footer, { color: t.uiTextQuaternary }]}>{COPY.readOnly}</Text>
+            </>
+          ) : (
             <View style={styles.center}>
-              <Text style={{ color: t.uiTextPrimary, fontSize: t.type.text, fontWeight: '500' }}>
-                {tab === 'skills' ? COPY.noSkillsTitle : tab === 'toolsets' ? COPY.noToolsetsTitle : COPY.noConnectors}
-              </Text>
-              <Text style={{ color: t.uiTextTertiary, fontSize: t.type.caption, marginTop: 4, textAlign: 'center' }}>
-                {query ? COPY.nothingMatches(query) : tab === 'skills' ? COPY.noSkillsDesc : tab === 'toolsets' ? COPY.noToolsetsDesc : ''}
-              </Text>
+              <Text style={[TYPE.body, { color: t.uiTextPrimary }]}>{emptyTitle}</Text>
+              <Text style={[TYPE.caption, { color: t.uiTextTertiary, marginTop: SPACE.xs, textAlign: 'center' }]}>{emptyDescription}</Text>
             </View>
-          }
-          ListFooterComponent={rows.length ? <Text style={[styles.footer, { color: t.uiTextQuaternary }]}>{COPY.readOnly}</Text> : null}
-          renderItem={({ item }) =>
-            item.kind === 'skill' ? <SkillRow skill={item.skill} /> : item.kind === 'toolset' ? <ToolsetRow toolset={item.toolset} /> : <ServerRow server={item.server} />
-          }
-        />
+          )}
+        </SettingsContent>
       )}
     </OverlayScreen>
   );
@@ -193,21 +193,21 @@ export default function CapabilitiesScreen({ onBack }: { onBack: () => void }) {
 function Row({ title, subtitle, badge, description, trailing }: { title: string; subtitle?: string; badge?: string; description?: string; trailing?: React.ReactNode }) {
   const t = useTokens();
   return (
-    <View style={[styles.row, { borderBottomColor: t.uiStrokeQuaternary }]}>
+    <View style={styles.row}>
       <View style={styles.rowText}>
         <View style={styles.titleLine}>
-          <Text numberOfLines={1} style={{ flexShrink: 1, color: t.uiTextPrimary, fontSize: t.type.text, fontWeight: '500' }}>
+          <Text numberOfLines={1} style={[TYPE.row, styles.title, { color: t.uiTextPrimary }]}>
             {title}
           </Text>
           {badge ? <Pill>{badge}</Pill> : null}
         </View>
         {subtitle ? (
-          <Text numberOfLines={1} style={{ color: t.uiTextTertiary, fontSize: t.type.caption, marginTop: 2 }}>
+          <Text numberOfLines={1} style={[TYPE.caption, { color: t.uiTextTertiary, marginTop: 2 }]}>
             {subtitle}
           </Text>
         ) : null}
         {description ? (
-          <Text numberOfLines={2} style={{ color: t.uiTextSecondary, fontSize: t.type.caption, lineHeight: t.type.captionLineHeight, marginTop: 4 }}>
+          <Text numberOfLines={2} style={[TYPE.caption, { color: t.uiTextSecondary, marginTop: SPACE.xs }]}>
             {description}
           </Text>
         ) : null}
@@ -255,12 +255,12 @@ function ServerRow({ server }: { server: McpServerSummary }) {
 }
 
 const styles = StyleSheet.create({
-  tabs: { flexDirection: 'row', gap: 4, paddingHorizontal: 12, paddingTop: 8 },
-  tab: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, minHeight: 36 },
-  search: { fontSize: 14, paddingHorizontal: 12, minHeight: 40, marginHorizontal: 12, marginVertical: 8 },
-  center: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, paddingVertical: 40 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 8, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
+  chrome: { paddingHorizontal: PAGE_INSET, paddingTop: SPACE.sm, gap: SPACE.sm },
+  center: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: PAGE_INSET, paddingVertical: SPACE.xxxl },
+  alert: { width: '100%' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: TOUCH, paddingHorizontal: SPACE.lg, paddingVertical: SPACE.md },
   rowText: { flex: 1, minWidth: 0 },
-  titleLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  footer: { fontSize: 11, textAlign: 'center', paddingVertical: 16 },
+  titleLine: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
+  title: { flexShrink: 1 },
+  footer: { textAlign: 'center', paddingVertical: SPACE.lg },
 });
