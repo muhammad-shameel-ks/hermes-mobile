@@ -25,7 +25,7 @@ export type OpenReviewOptions = {
   path?: string;
 };
 
-export function pushReviewDiff(overlay: OverlayApi, file: ReviewFile, target: ReviewTarget) {
+function pushDiff(overlay: OverlayApi, file: ReviewFile, target: ReviewTarget) {
   const openFile = (absolutePath: string, cwd: string) => openPreview(overlay, { kind: 'file', origin: 'link', path: absolutePath, cwd });
   overlay.push(`review-diff:${target.cwd}:${target.scope}:${file.path}`, (close) => (
     <ReviewDiffScreen file={file} target={target} onClose={close} onOpenFile={openFile} />
@@ -41,7 +41,7 @@ export function openReview(overlay: OverlayApi, options: OpenReviewOptions = {})
       base={options.base}
       focusPath={options.path}
       onClose={close}
-      onOpenDiff={(file, target) => pushReviewDiff(overlay, file, target)}
+      onOpenDiff={(file, target) => pushDiff(overlay, file, target)}
       onOpenFile={openFile}
     />
   ));

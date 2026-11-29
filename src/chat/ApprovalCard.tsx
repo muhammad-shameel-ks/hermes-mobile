@@ -1,45 +1,62 @@
 /**
- * Approval cards: the queue of commands the gateway waits on, drawn with beUI's
- * Tool Approval card at the foot of the transcript. One card shows at a time
- * and the next in the queue promotes when it is answered. Allow once answers
- * `once`, Deny answers `deny`; the more-options menu offers a session-wide
- * allow and, behind a second confirm, a permanent one. Swiping the card left
- * denies; no gesture ever grants.
+ * Approval cards: the queue of commands the gateway waits on, drawn as the
+ * desktop's approval stack (components/assistant-ui/tool/approval.tsx and
+ * ui/card-stack.tsx) at the foot of the transcript. One card at a time, a 96%
+ * silhouette peeking 7px behind it when more are queued, 220 ms to promote and
+ * 180 ms to leave. Run answers `once`, Reject `deny`; the menu offers
+ * session-wide and permanent allows (the permanent one behind a confirm).
+ * Swiping the card left denies; no gesture ever grants.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { Easing, FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
-import { scheduleOnRN } from 'react-native-worklets';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PanResponder, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
+import Animated, { Easing, FadeIn, FadeOut, Keyframe, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 
-import { AgentActivity, type AgentActivityItem } from '../components/agent-activity/index.ts';
-import { ToolApproval, ToolApprovalCode, type ToolApprovalParameter, type ToolApprovalStatus } from '../components/tool-approval/index.ts';
-import { useReducedMotionPreference } from '../hooks/use-reduced-motion.ts';
-import { SPRING_SWAP } from '../styles/motion.ts';
+import { Codicon } from '../ui/Codicon.tsx';
 import { ActionSheet, Sheet } from '../ui/Sheet.tsx';
-import { SCAFFOLD_OPACITY, useTokens } from '../ui/tokens.ts';
+import { MONO, SCAFFOLD_OPACITY, useTokens, type Tokens } from '../ui/tokens.ts';
 import { useRequests } from './RequestsContext.tsx';
 import { RequestButton } from './requestUi.tsx';
 import { APPROVAL_COPY, approvalDetails, approvalOptions, type ApprovalChoice, type ApprovalRequest } from './requests.ts';
-import { buildToolView, isFileEditTool, summarizeToolRun } from './toolView.ts';
-import type { ToolPart } from './transcript.ts';
+import { summarizeToolRun } from './toolView.ts';
 
 /** the chat rows' side inset (ChatScreen `SIDE_INSET`) */
 const SIDE_INSET = 24;
-/** how far a card must travel left before letting go denies it */
-const SWIPE = 56;
+/** desktop card-stack: one silhouette, 7px and 96% behind the front card */
+const GAP = 7;
+const SCALE = 0.96;
+const EASE = Easing.bezier(0.23, 1, 0.32, 1);
+const RETURN = { stiffness: 460, damping: 34, mass: 0.8 } as const;
 
-/** The transcript's approval host: the run summary and the queue's front card, mounted for the whole chat so a card can leave. */
+const PROMOTE = new Keyframe({
+  from: { opacity: 0.6, transform: [{ translateY: -GAP }, { scale: SCALE }] },
+  to: { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }], easing: EASE },
+}).duration(220);
+
+const DEPART = new Keyframe({
+  from: { opacity: 1, transform: [{ translateY: 0 }] },
+  to: { opacity: 0, transform: [{ translateY: -14 }], easing: EASE },
+}).duration(180);
+
+const EDGE_IN = new Keyframe({ from: { opacity: 0 }, to: { opacity: 0.6, easing: EASE } }).duration(220);
+
+const surface = (t: Tokens) => ({
+  borderRadius: t.radius.xl,
+  borderWidth: StyleSheet.hairlineWidth,
+  borderColor: t.uiStrokeSecondary,
+  backgroundColor: t.uiChatSurfaceBackground,
+});
+
+/** The transcript's approval host: the run summary and the card stack, mounted for the whole chat so a card can leave. */
 export function PendingApprovals() {
   const { requests, activity } = useRequests();
   const { approvals, approvalTotal } = requests;
-  const reduced = useReducedMotionPreference();
+  const reduced = useReducedMotion();
   const padding = useSharedValue(0);
   const open = approvals.length > 0;
 
   useEffect(() => {
-    // the block padding arrives at once and eases out over 220 ms
+    // desktop: the block padding arrives at once and eases out over 220 ms
     padding.value = open ? 8 : withTiming(0, { duration: reduced ? 0 : 220, easing: Easing.inOut(Easing.ease) });
   }, [open, reduced, padding]);
 
@@ -49,153 +66,197 @@ export function PendingApprovals() {
     <View style={styles.footer}>
       <Animated.View style={[styles.stack, animated]}>
         {open ? <ApprovalActivity activity={activity} reduced={reduced} /> : null}
-        <ApprovalQueue approvals={approvals} total={approvalTotal} />
+        <ApprovalQueue approvals={approvals} total={approvalTotal} reduced={reduced} />
       </Animated.View>
     </View>
   );
 }
 
 /** the turn's terminal and code calls summarised above the card, or the plain label when there are none */
-function ApprovalActivity({ activity, reduced }: { activity: ToolPart[]; reduced: boolean }) {
+function ApprovalActivity({ activity, reduced }: { activity: ReturnType<typeof useRequests>['activity']; reduced: boolean }) {
   const t = useTokens();
   const summary = activity.length ? summarizeToolRun(activity, activity.some((tool) => tool.status === 'running')) : '';
-  const items = activity.map((tool): AgentActivityItem => {
-    const view = buildToolView(tool);
-    return {
-      id: tool.id,
-      type: 'tool',
-      action: tool.name === 'terminal' ? 'run' : isFileEditTool(tool.name) ? 'edit' : 'read',
-      target: view.title,
-      ...(view.diffStats ? { additions: view.diffStats.added, deletions: view.diffStats.removed } : {}),
-    };
-  });
   return (
     <Animated.View
       entering={reduced ? undefined : FadeIn.duration(220)}
       exiting={reduced ? undefined : FadeOut.duration(220)}
       style={[styles.activity, { opacity: SCAFFOLD_OPACITY, minHeight: t.type.lineHeight }]}
     >
-      <AgentActivity
-        items={items}
-        status="complete"
-        summary={summary || APPROVAL_COPY.jumpToApproval}
-        defaultOpen={false}
-        disableAnimation={reduced}
-        maxHeight={160}
-      />
+      <Text numberOfLines={1} style={{ color: t.conversationScaffoldText, fontSize: t.type.tool, lineHeight: t.type.lineHeight }}>
+        {summary || APPROVAL_COPY.jumpToApproval}
+      </Text>
     </Animated.View>
   );
 }
 
-function ApprovalQueue({ approvals, total }: { approvals: ApprovalRequest[]; total: number }) {
+function ApprovalQueue({ approvals, total, reduced }: { approvals: ApprovalRequest[]; total: number; reduced: boolean }) {
+  const t = useTokens();
+  const [height, setHeight] = useState(0);
   const front = approvals[0];
-  if (!front) return null;
-  // the counter reads from the queue as the server counted it, so it survives promotions
   const position = total - approvals.length + 1;
+
   return (
-    <View style={styles.queue}>
-      <FrontApproval key={front.requestId ?? 'legacy'} request={front} position={position} total={total} />
+    <View style={{ paddingTop: front ? 8 : 0, minHeight: front ? height + 8 : 0 }}>
+      {approvals.length > 1 ? (
+        <Animated.View
+          entering={reduced ? undefined : EDGE_IN}
+          pointerEvents="none"
+          style={[surface(t), styles.edge, { height, opacity: 0.6, transform: [{ translateY: -GAP }, { scale: SCALE }] }]}
+        />
+      ) : null}
+      {front ? <StackCard key={front.requestId ?? 'legacy'} request={front} position={position} total={total} reduced={reduced} onMeasure={setHeight} /> : null}
     </View>
   );
 }
 
-/** the front card: beUI's hold-to-approve tool approval, plus swipe-left deny and the allow menu */
-function FrontApproval({ request, position, total }: { request: ApprovalRequest; position: number; total: number }) {
+function StackCard({ request, position, total, reduced, onMeasure }: { request: ApprovalRequest; position: number; total: number; reduced: boolean; onMeasure: (height: number) => void }) {
   const t = useTokens();
   const { actions } = useRequests();
-  const reduced = useReducedMotionPreference();
-  const [submitting, setSubmitting] = useState<ApprovalChoice | null>(null);
-  const [menu, setMenu] = useState(false);
-  const [confirmAlways, setConfirmAlways] = useState(false);
-  const locked = useRef(false);
   const x = useSharedValue(0);
-  const { session, always } = approvalOptions(request);
-  const { showsDescription, text } = approvalDetails(request);
-  const status: ToolApprovalStatus = submitting === null ? 'pending' : submitting === 'deny' ? 'denied' : 'approving';
-  const label = showsDescription ? APPROVAL_COPY.commandDetails : APPROVAL_COPY.command;
-  const parameters: ToolApprovalParameter[] =
-    !showsDescription && text
-      ? [
-          {
-            id: 'command',
-            label: APPROVAL_COPY.command,
-            value: (
-              <ScrollView style={styles.command} nestedScrollEnabled>
-                <ToolApprovalCode code={text} />
-              </ScrollView>
-            ),
-          },
-        ]
-      : [];
+  const y = useSharedValue(0);
+  const [busy, setBusy] = useState(false);
+  const [submitting, setSubmitting] = useState<ApprovalChoice | null>(null);
+  const locked = useRef(false);
+  const width = useRef(0);
 
-  /** shared press feedback; a failed answer unlocks the card and puts it back where it was */
-  const settle = useCallback(
-    (sent: boolean) => {
-      if (sent) return;
-      locked.current = false;
-      setSubmitting(null);
-      x.value = reduced ? 0 : withSpring(0, SPRING_SWAP);
+  /** shared press feedback; the card leaves when the answer lands, and returns if it does not */
+  const depart = useCallback(
+    async (commit: () => Promise<boolean>) => {
+      if (locked.current) return false;
+      locked.current = true;
+      setBusy(true);
+      y.value = withTiming(reduced ? 0 : 1, { duration: 80 });
+      const sent = await commit().catch(() => false);
+      if (!sent) {
+        locked.current = false;
+        setBusy(false);
+        x.value = reduced ? 0 : withSpring(0, RETURN);
+        y.value = withTiming(0, { duration: reduced ? 0 : 120 });
+      }
+      return sent;
     },
-    [reduced, x],
+    [reduced, x, y],
   );
 
   const respond = useCallback(
     (choice: ApprovalChoice) => {
       if (locked.current) return;
-      locked.current = true;
       setSubmitting(choice);
-      void actions.answerApproval(request.requestId, choice).then(settle).catch(() => settle(false));
+      void depart(() => actions.answerApproval(request.requestId, choice)).then((sent) => {
+        if (!sent) setSubmitting(null);
+      });
     },
-    [actions, request.requestId, settle],
+    [actions, depart, request.requestId],
   );
 
-  const deny = useCallback(() => respond('deny'), [respond]);
+  const swipeDeny = useCallback(() => void depart(() => actions.answerApproval(request.requestId, 'deny')), [actions, depart, request.requestId]);
+  const latest = useRef({ swipeDeny, reduced });
+  latest.current = { swipeDeny, reduced };
 
-  // only left is a swipe, so a right drag stays the drawer's and no swipe ever allows
-  const pan = Gesture.Pan()
-    .enabled(submitting === null && !menu && !confirmAlways)
-    .activeOffsetX(-16)
-    .failOffsetY([-12, 12])
-    .onUpdate((event) => {
-      x.value = event.translationX < 0 ? event.translationX : 0;
-    })
-    .onEnd((event) => {
-      const fast = event.velocityX < -600 && event.translationX < -18;
-      if (event.translationX < -SWIPE || fast) scheduleOnRN(deny);
-      else x.value = reduced ? 0 : withSpring(0, SPRING_SWAP);
-    })
-    .onFinalize((_event, success) => {
-      if (!success) x.value = reduced ? 0 : withSpring(0, SPRING_SWAP);
-    });
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        // a horizontal drag past 6px claims the gesture; vertical ones stay the list's
+        onMoveShouldSetPanResponder: (_, g) => !locked.current && Math.abs(g.dx) > 6 && Math.abs(g.dx) > Math.abs(g.dy),
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderMove: (_, g) => {
+          // only left is a swipe; right gives like a rubber band
+          x.value = g.dx < 0 ? g.dx : g.dx / (1.5 + Math.abs(g.dx) / 20);
+        },
+        onPanResponderRelease: (_, g) => {
+          const threshold = Math.min(96, width.current * 0.22);
+          const fast = Math.abs(g.vx) > 0.5 && Math.abs(g.dx) > 18;
+          if (g.dx < 0 && (Math.abs(g.dx) > threshold || fast)) latest.current.swipeDeny();
+          else x.value = latest.current.reduced ? 0 : withSpring(0, RETURN);
+        },
+        onPanResponderTerminate: () => {
+          x.value = latest.current.reduced ? 0 : withSpring(0, RETURN);
+        },
+      }),
+    [x],
+  );
 
-  const animated = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
+  const animated = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }, { translateY: y.value }] }));
+  const measure = (event: LayoutChangeEvent) => {
+    width.current = event.nativeEvent.layout.width;
+    onMeasure(event.nativeEvent.layout.height);
+  };
+
+  return (
+    <Animated.View
+      entering={reduced ? undefined : PROMOTE}
+      exiting={reduced ? undefined : DEPART}
+      style={{ transformOrigin: 'top' }}
+      pointerEvents={busy ? 'none' : 'auto'}
+    >
+      <Animated.View onLayout={measure} style={[surface(t), animated]} {...pan.panHandlers}>
+        <ApprovalBody request={request} position={position} total={total} submitting={submitting} busy={busy} onChoose={respond} />
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
+function ApprovalBody({
+  request,
+  position,
+  total,
+  submitting,
+  busy,
+  onChoose,
+}: {
+  request: ApprovalRequest;
+  position: number;
+  total: number;
+  submitting: ApprovalChoice | null;
+  busy: boolean;
+  onChoose: (choice: ApprovalChoice) => void;
+}) {
+  const t = useTokens();
+  const [menu, setMenu] = useState(false);
+  const [confirmAlways, setConfirmAlways] = useState(false);
+  const { session, always } = approvalOptions(request);
+  const { showsDescription, text } = approvalDetails(request);
+  const disabled = busy || submitting !== null;
 
   const menuActions = [
-    ...(session ? [{ label: APPROVAL_COPY.allowSession, onPress: () => respond('session') }] : []),
+    ...(session ? [{ label: APPROVAL_COPY.allowSession, onPress: () => onChoose('session') }] : []),
     // let the menu leave before the confirm opens, so the two sheets never fight over the screen
     ...(always ? [{ label: APPROVAL_COPY.alwaysAllowMenu, onPress: () => void setTimeout(() => setConfirmAlways(true), 50) }] : []),
-    { label: APPROVAL_COPY.reject, destructive: true, onPress: () => respond('deny') },
+    { label: APPROVAL_COPY.reject, destructive: true, onPress: () => onChoose('deny') },
   ];
 
   return (
-    <>
-      <GestureDetector gesture={pan}>
-        <Animated.View style={animated}>
-          <ToolApproval
-            tool={total > 1 ? `${label} · ${position} / ${total}` : label}
-            title={showsDescription ? label : request.description.trim() || label}
-            description={showsDescription ? text : undefined}
-            parameters={parameters}
-            defaultOpen
-            status={status}
-            disableAnimation={reduced}
-            onApprove={() => respond('once')}
-            onDeny={() => respond('deny')}
-            // the menu carries both allow scopes; the hold confirms it was deliberate
-            onAlwaysAllow={session || always ? () => setMenu(true) : undefined}
+    <View>
+      <View style={styles.header}>
+        <Codicon name="terminal" size={14} color={t.uiTextSecondary} />
+        <Text style={[styles.headerText, { color: t.uiTextSecondary }]}>{showsDescription ? APPROVAL_COPY.commandDetails : APPROVAL_COPY.command}</Text>
+        {total > 1 ? (
+          <Text style={[styles.count, { color: t.uiTextTertiary }]}>
+            {position} / {total}
+          </Text>
+        ) : null}
+      </View>
+      {text.length > 0 ? (
+        <ScrollView style={styles.details} nestedScrollEnabled>
+          <Text selectable style={[styles.detailsText, { color: t.uiTextPrimary }]}>
+            {text}
+          </Text>
+        </ScrollView>
+      ) : null}
+      <View style={styles.actions}>
+        <RequestButton label={APPROVAL_COPY.reject} variant="text" disabled={disabled} busy={submitting === 'deny'} onPress={() => onChoose('deny')} />
+        {session || always ? (
+          <RequestButton
+            label={APPROVAL_COPY.alwaysAllowMenu}
+            accessibilityLabel={APPROVAL_COPY.moreOptions}
+            variant="secondary"
+            disabled={disabled}
+            onPress={() => setMenu(true)}
+            trailing={<Codicon name="chevron-down" size={12} color={t.uiTextPrimary} />}
           />
-        </Animated.View>
-      </GestureDetector>
+        ) : null}
+        <RequestButton label={APPROVAL_COPY.run} disabled={disabled} busy={submitting === 'once'} onPress={() => onChoose('once')} />
+      </View>
 
       <ActionSheet visible={menu} actions={menuActions} onClose={() => setMenu(false)} />
       <Sheet visible={confirmAlways} onClose={() => setConfirmAlways(false)}>
@@ -203,8 +264,13 @@ function FrontApproval({ request, position, total }: { request: ApprovalRequest;
           <Text style={[styles.confirmTitle, { color: t.uiTextPrimary }]}>{APPROVAL_COPY.alwaysTitle}</Text>
           <Text style={[styles.confirmBody, { color: t.uiTextSecondary }]}>{APPROVAL_COPY.alwaysDescription(request.description)}</Text>
           {request.command.trim() ? (
-            <ScrollView style={styles.confirmCommand} nestedScrollEnabled>
-              <ToolApprovalCode code={request.command.trim()} />
+            <ScrollView
+              style={[styles.confirmCommand, { borderColor: t.uiStrokeTertiary, backgroundColor: t.uiChatSurfaceBackground, borderRadius: t.radius.lg }]}
+              nestedScrollEnabled
+            >
+              <Text selectable style={[styles.detailsText, { color: t.uiTextPrimary, lineHeight: 12 * 1.375 }]}>
+                {request.command.trim()}
+              </Text>
             </ScrollView>
           ) : null}
           <View style={styles.confirmActions}>
@@ -214,13 +280,13 @@ function FrontApproval({ request, position, total }: { request: ApprovalRequest;
               variant="destructive"
               onPress={() => {
                 setConfirmAlways(false);
-                respond('always');
+                onChoose('always');
               }}
             />
           </View>
         </View>
       </Sheet>
-    </>
+    </View>
   );
 }
 
@@ -228,11 +294,16 @@ const styles = StyleSheet.create({
   footer: { paddingHorizontal: SIDE_INSET },
   stack: { width: '100%', maxWidth: 576 },
   activity: { marginBottom: 4, justifyContent: 'center' },
-  queue: { paddingTop: 8 },
-  command: { maxHeight: 160 },
+  edge: { position: 'absolute', left: 0, right: 0, top: 8, transformOrigin: 'top' },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingTop: 8 },
+  headerText: { fontSize: 12, lineHeight: 16 },
+  count: { marginLeft: 'auto', fontSize: 11, lineHeight: 16, fontVariant: ['tabular-nums'] },
+  details: { maxHeight: 160, paddingHorizontal: 10, paddingVertical: 8 },
+  detailsText: { fontFamily: MONO, fontSize: 12, lineHeight: 12 * 1.625 },
+  actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 6, paddingHorizontal: 8, paddingBottom: 8, paddingTop: 4 },
   confirm: { paddingHorizontal: 20, paddingBottom: 4, gap: 10 },
   confirmTitle: { fontSize: 17, fontWeight: '600' },
   confirmBody: { fontSize: 13, lineHeight: 19 },
-  confirmCommand: { maxHeight: 160 },
+  confirmCommand: { maxHeight: 128, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 10, paddingVertical: 6 },
   confirmActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 4 },
 });

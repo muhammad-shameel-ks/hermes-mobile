@@ -7,13 +7,9 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { OverlayScreen } from '../app/overlay.tsx';
-import { Button } from '../components/button/index.ts';
-import { Input } from '../components/input/index.ts';
-import { IconButton } from '../ui/beui/primitives.tsx';
-import { PAGE_INSET, ROW_MIN_HEIGHT, SPACE, TYPE } from '../ui/native.ts';
 import { usePullRefresh } from '../ui/usePullRefresh.tsx';
 import { Codicon } from '../ui/Codicon.tsx';
 import { copyText } from '../ui/clipboard.ts';
@@ -136,7 +132,7 @@ export default function FilesScreen({ root, path, onClose, onOpenDirectory, onOp
 
   const renderRow = ({ item }: { item: ManagedFileEntry }) => {
     const broken = item.broken_link === true;
-    const mono = { fontFamily: MONO, fontSize: TYPE.label.fontSize, color: broken ? t.uiTextTertiary : t.uiTextPrimary };
+    const mono = { fontFamily: MONO, fontSize: t.type.base, color: broken ? t.uiTextTertiary : t.uiTextPrimary };
     return (
       <Pressable
         onPress={() => (item.is_directory ? onOpenDirectory(rootPath, item.path) : onOpenFile(item))}
@@ -149,18 +145,20 @@ export default function FilesScreen({ root, path, onClose, onOpenDirectory, onOp
         style={({ pressed }) => [styles.row, { borderBottomColor: t.uiStrokeQuaternary }, pressed && { backgroundColor: t.uiRowActiveBackground }]}
       >
         <View style={styles.lead}>
-          <Codicon name={item.is_directory ? 'folder' : broken ? 'warning' : 'file'} size={18} color={item.is_directory ? t.uiYellow : broken ? t.uiRed : t.uiTextTertiary} />
+          <Codicon name={item.is_directory ? 'folder' : broken ? 'warning' : 'file'} size={16} color={item.is_directory ? t.uiYellow : broken ? t.uiRed : t.uiTextTertiary} />
         </View>
         <View style={styles.rowText}>
           <Text numberOfLines={1} style={mono}>
             {item.name}
           </Text>
-          <Text numberOfLines={1} style={[TYPE.micro, { color: t.uiTextTertiary, marginTop: 2 }]}>
+          <Text numberOfLines={1} style={{ color: t.uiTextTertiary, fontSize: 11, marginTop: 2 }}>
             {broken ? 'Broken link' : item.is_directory ? formatModified(item.mtime) : `${formatBytes(item.size)} · ${formatModified(item.mtime)}`}
           </Text>
         </View>
         {!broken ? (
-          <IconButton icon="ellipsis" label={`Actions for ${item.name}`} onPress={() => setRowActions(item)} color={t.uiTextTertiary} />
+          <Pressable onPress={() => setRowActions(item)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Actions for ${item.name}`} style={styles.more}>
+            <Codicon name="ellipsis" size={16} color={t.uiTextTertiary} />
+          </Pressable>
         ) : null}
       </Pressable>
     );
@@ -170,7 +168,6 @@ export default function FilesScreen({ root, path, onClose, onOpenDirectory, onOp
     <OverlayScreen
       title={title}
       onBack={onClose}
-      largeTitle
       trailing={
         <View style={styles.actions}>
           <HeaderAction icon="refresh" label="Refresh files" onPress={() => void load()} busy={loading && !!listing} />
@@ -180,7 +177,7 @@ export default function FilesScreen({ root, path, onClose, onOpenDirectory, onOp
       }
     >
       <View style={[styles.pathBar, { borderBottomColor: t.uiStrokeQuaternary }]}>
-        <Text numberOfLines={1} ellipsizeMode="head" style={[TYPE.micro, { color: t.uiTextSecondary, fontFamily: MONO }]}>
+        <Text numberOfLines={1} ellipsizeMode="head" style={{ color: t.uiTextSecondary, fontFamily: MONO, fontSize: 11 }}>
           {displayPath(activePath) || 'Loading'}
         </Text>
       </View>
@@ -245,30 +242,37 @@ function NewFolderSheet({ visible, target, onClose, onCreate }: { visible: boole
   return (
     <Sheet visible={visible} onClose={busy ? () => undefined : onClose}>
       <View style={styles.sheetHeader}>
-        <Text style={[TYPE.section, { color: t.uiTextPrimary }]}>Create folder</Text>
-        <Text numberOfLines={1} ellipsizeMode="head" style={[TYPE.caption, { color: t.uiTextTertiary, marginTop: 2 }]}>{`Target: ${target || 'Loading'}`}</Text>
+        <Text style={{ color: t.uiTextPrimary, fontSize: 15, fontWeight: '600' }}>Create folder</Text>
+        <Text numberOfLines={1} ellipsizeMode="head" style={{ color: t.uiTextTertiary, fontSize: 12, marginTop: 2 }}>{`Target: ${target || 'Loading'}`}</Text>
       </View>
       <View style={styles.sheetBody}>
-        <Input
+        <TextInput
           autoFocus
           value={name}
           onChangeText={setName}
           onSubmitEditing={() => void submit()}
-          disabled={busy}
+          editable={!busy}
           placeholder="Folder name"
+          placeholderTextColor={t.uiTextQuaternary}
           autoCapitalize="none"
           autoCorrect={false}
           returnKeyType="done"
           accessibilityLabel="Folder name"
-          error={problem ?? undefined}
+          style={[styles.input, { color: t.uiTextPrimary, backgroundColor: t.uiBgTertiary, borderRadius: t.radius['2xl'] }]}
         />
+        {problem ? <Text style={{ color: t.dtDestructive, fontSize: 12, marginTop: 6 }}>{problem}</Text> : null}
         <View style={styles.sheetButtons}>
-          <Button variant="secondary" size="md" onPress={onClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button variant="primary" size="md" onPress={() => void submit()} disabled={busy || !name.trim() || problem !== null}>
-            Create
-          </Button>
+          <Pressable onPress={onClose} disabled={busy} accessibilityRole="button" style={[styles.button, { borderColor: t.uiStrokePrimary, borderRadius: t.radius['3xl'] }]}>
+            <Text style={{ color: t.uiTextPrimary, fontSize: 13 }}>Cancel</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => void submit()}
+            disabled={busy || !name.trim() || problem !== null}
+            accessibilityRole="button"
+            style={[styles.button, { backgroundColor: t.dtPrimarySolid, borderColor: t.dtPrimarySolid, borderRadius: t.radius['3xl'], opacity: busy || !name.trim() || problem ? 0.5 : 1 }]}
+          >
+            <Text style={{ color: t.dtPrimarySolidForeground, fontSize: 13, fontWeight: '600' }}>Create</Text>
+          </Pressable>
         </View>
       </View>
     </Sheet>
@@ -276,13 +280,16 @@ function NewFolderSheet({ visible, target, onClose, onCreate }: { visible: boole
 }
 
 const styles = StyleSheet.create({
-  actions: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
-  pathBar: { paddingHorizontal: PAGE_INSET, paddingVertical: SPACE.sm, borderBottomWidth: StyleSheet.hairlineWidth },
-  row: { flexDirection: 'row', alignItems: 'center', minHeight: ROW_MIN_HEIGHT, paddingLeft: PAGE_INSET, paddingRight: SPACE.xs, borderBottomWidth: StyleSheet.hairlineWidth },
-  lead: { width: SPACE.xxl, alignItems: 'flex-start' },
-  rowText: { flex: 1, minWidth: 0, paddingVertical: SPACE.sm },
+  actions: { flexDirection: 'row', alignItems: 'center' },
+  pathBar: { paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingLeft: 16, paddingRight: 4, borderBottomWidth: StyleSheet.hairlineWidth },
+  lead: { width: 24, alignItems: 'flex-start' },
+  rowText: { flex: 1, minWidth: 0, paddingVertical: 8 },
+  more: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   emptyList: { flexGrow: 1 },
-  sheetHeader: { paddingHorizontal: PAGE_INSET, paddingTop: SPACE.xs, paddingBottom: SPACE.sm },
-  sheetBody: { paddingHorizontal: PAGE_INSET, paddingBottom: SPACE.sm },
-  sheetButtons: { flexDirection: 'row', justifyContent: 'flex-end', gap: SPACE.sm, marginTop: SPACE.lg },
+  sheetHeader: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 10 },
+  sheetBody: { paddingHorizontal: 20, paddingBottom: 8 },
+  input: { fontSize: 15, paddingHorizontal: 12, paddingVertical: 10 },
+  sheetButtons: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 14 },
+  button: { paddingHorizontal: 16, paddingVertical: 9, borderWidth: StyleSheet.hairlineWidth },
 });

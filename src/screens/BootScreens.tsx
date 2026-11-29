@@ -14,20 +14,17 @@
  */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { SIGN_IN_FAILURE_COPY } from '../app/boot-state.ts';
 import { signIn } from '../auth/native-flow.ts';
 import { saveCredentials, type SavedConnection } from '../auth/store.ts';
 import type { Credentials } from '../auth/tokens.ts';
-import { Alert, AlertContent, AlertDescription, AlertIcon } from '../components/alert/index.ts';
-import { Button, StatefulButton, type ButtonIconProps } from '../components/button/index.ts';
-import { Loader } from '../components/loader/index.ts';
-import { TextScramble } from '../components/text-animation/index.ts';
-import { SectionCard } from '../ui/beui/primitives.tsx';
+import { ActionButton, type ButtonVariant } from '../settings/primitives.tsx';
 import { Codicon, type CodiconName } from '../ui/Codicon.tsx';
-import { SPACE, TYPE } from '../ui/native.ts';
-import { MONO, MONO_MEDIUM, useTokens } from '../ui/tokens.ts';
+import { mixPct } from '../ui/color.ts';
+import { DecodeText } from '../ui/DecodeText.tsx';
+import { MONO, useTokens } from '../ui/tokens.ts';
 
 /** desktop `en_boot` `boot.failure` / `boot.errors`, adapted where the desktop names a local backend */
 export const BOOT_COPY = {
@@ -58,46 +55,15 @@ export function ConnectingScreen() {
   const t = useTokens();
   return (
     <View style={[styles.fill, styles.center, { backgroundColor: t.uiChatSurfaceBackground }]} accessibilityViewIsModal>
-      <View style={styles.connecting}>
-        <Loader variant="dots" size={18} color={t.uiAccent} label={BOOT_COPY.connecting} />
-        {/* `--theme-primary` on the desktop; the accent is the same hue in the shipped skin */}
-        <TextScramble
-          text={BOOT_COPY.connecting}
-          accessibilityLabel={BOOT_COPY.connecting}
-          style={{ color: t.uiAccent, fontFamily: MONO_MEDIUM, fontSize: 10.24, lineHeight: 14, letterSpacing: 4.096, textTransform: 'uppercase' }}
-        />
-      </View>
+      {/* `--theme-primary` on the desktop; the accent is the same hue in the shipped skin */}
+      <DecodeText text={BOOT_COPY.connecting} prefix={4} color={t.uiAccent} active loop cursor />
     </View>
   );
 }
 
 // ─── failure card ────────────────────────────────────────────────────────────
 
-export type FailureAction = { key: string; label: string; onPress: () => void; variant?: 'default' | 'secondary' | 'ghost' | 'destructive'; icon?: CodiconName; busy?: boolean };
-
-function FailureActionButton({ action, disabled }: { action: FailureAction; disabled: boolean }) {
-  const t = useTokens();
-  const variant = action.variant === 'secondary' || action.variant === 'ghost' ? action.variant : 'primary';
-  const fill = action.variant === 'destructive' ? { backgroundColor: t.dtDestructive, borderColor: t.dtDestructive } : undefined;
-  const icon = action.icon;
-  const startIcon = icon
-    ? (props: ButtonIconProps) => (
-        <Codicon name={icon} size={props.size} color={typeof props.color === 'string' ? props.color : t.uiTextPrimary} />
-      )
-    : undefined;
-  if (action.busy) {
-    return (
-      <StatefulButton variant={variant} size="md" state="loading" loadingText={action.label} disabled={disabled} onPress={action.onPress} style={fill}>
-        {action.label}
-      </StatefulButton>
-    );
-  }
-  return (
-    <Button variant={variant} size="md" disabled={disabled} onPress={action.onPress} style={fill} startIcon={startIcon}>
-      {action.label}
-    </Button>
-  );
-}
+export type FailureAction = { key: string; label: string; onPress: () => void; variant?: ButtonVariant; icon?: CodiconName; busy?: boolean };
 
 export function FailureCard({
   icon = 'warning',
@@ -124,54 +90,51 @@ export function FailureCard({
   const busy = actions.some((action) => action.busy);
   return (
     <ScrollView style={styles.flex} contentContainerStyle={[styles.center, styles.cardScroll]} keyboardShouldPersistTaps="handled">
-      <SectionCard style={styles.card}>
+      <View style={[styles.card, { backgroundColor: t.uiChatBubbleBackground, borderColor: t.uiStrokeSecondary, borderRadius: t.radius.xl }]}>
         <View style={styles.cardHead}>
-          <Codicon name={icon} size={22} color={t.dtDestructive} style={styles.cardIcon} />
+          <Codicon name={icon} size={20} color={t.dtDestructive} style={styles.cardIcon} />
           <View style={styles.cardHeadText}>
-            <Text accessibilityRole="header" style={[TYPE.title, { color: t.uiTextPrimary }]}>
+            <Text accessibilityRole="header" style={{ color: t.uiTextPrimary, fontSize: 15, fontWeight: '600', letterSpacing: -0.2 }}>
               {title}
             </Text>
-            <Text style={[TYPE.caption, { color: t.uiTextTertiary, marginTop: SPACE.xs }]}>{description}</Text>
+            <Text style={{ color: t.uiTextTertiary, fontSize: 13, lineHeight: 20, marginTop: 4 }}>{description}</Text>
           </View>
         </View>
         <View style={styles.cardBody}>
           {headline ? (
-            <Alert variant="destructive" open>
-              <AlertIcon />
-              <AlertContent>
-                <AlertDescription style={{ color: t.dtDestructive }}>{headline}</AlertDescription>
-                {rawDetail ? (
-                  <>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      accessibilityState={{ expanded: showDetails }}
-                      onPress={() => setShowDetails((value) => !value)}
-                      style={styles.detailsToggle}
-                    >
-                      {`${showDetails ? '▾' : '▸'} ${BOOT_COPY.details}`}
-                    </Button>
-                    {showDetails ? (
-                      <ScrollView style={styles.rawBox} nestedScrollEnabled>
-                        <Text selectable style={[TYPE.caption, { color: t.uiTextTertiary, fontFamily: MONO }]}>
-                          {rawDetail}
-                        </Text>
-                      </ScrollView>
-                    ) : null}
-                  </>
-                ) : null}
-              </AlertContent>
-            </Alert>
+            <View
+              style={[
+                styles.problem,
+                { borderColor: mixPct(t.dtDestructive, 0.3, 'transparent'), backgroundColor: mixPct(t.dtDestructive, 0.1, 'transparent'), borderRadius: t.radius['2xl'] },
+              ]}
+              accessibilityRole="alert"
+            >
+              <Text style={{ color: t.dtDestructive, fontSize: 12, lineHeight: 18 }}>{headline}</Text>
+              {rawDetail ? (
+                <>
+                  <Pressable onPress={() => setShowDetails((value) => !value)} accessibilityRole="button" accessibilityState={{ expanded: showDetails }} hitSlop={8} style={styles.detailsToggle}>
+                    <Text style={{ color: t.uiTextTertiary, fontSize: 12, fontWeight: '500' }}>{`${showDetails ? '▾' : '▸'} ${BOOT_COPY.details}`}</Text>
+                  </Pressable>
+                  {showDetails ? (
+                    <ScrollView style={styles.rawBox} nestedScrollEnabled>
+                      <Text selectable style={{ color: t.uiTextTertiary, fontFamily: MONO, fontSize: 11, lineHeight: 17 }}>
+                        {rawDetail}
+                      </Text>
+                    </ScrollView>
+                  ) : null}
+                </>
+              ) : null}
+            </View>
           ) : null}
           <View style={styles.actions}>
             {actions.map((action) => (
-              <FailureActionButton key={action.key} action={action} disabled={busy && !action.busy} />
+              <ActionButton key={action.key} label={action.label} icon={action.icon} variant={action.variant} busy={action.busy} disabled={busy && !action.busy} onPress={action.onPress} />
             ))}
           </View>
-          {hint ? <Text style={[TYPE.caption, { color: t.uiTextTertiary }]}>{hint}</Text> : null}
+          {hint ? <Text style={{ color: t.uiTextTertiary, fontSize: 12, lineHeight: 18 }}>{hint}</Text> : null}
           {footer}
         </View>
-      </SectionCard>
+      </View>
     </ScrollView>
   );
 }
@@ -284,14 +247,14 @@ const styles = StyleSheet.create({
   fill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   flex: { flex: 1 },
   center: { alignItems: 'center', justifyContent: 'center' },
-  connecting: { alignItems: 'center', gap: SPACE.md },
-  cardScroll: { flexGrow: 1, padding: SPACE.xxl },
-  card: { width: '100%', maxWidth: 640 },
-  cardHead: { flexDirection: 'row', alignItems: 'flex-start', gap: SPACE.md, paddingHorizontal: SPACE.lg, paddingTop: SPACE.lg, paddingBottom: SPACE.md },
-  cardIcon: { marginTop: SPACE.xs },
+  cardScroll: { flexGrow: 1, padding: 24 },
+  card: { width: '100%', maxWidth: 640, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
+  cardHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingHorizontal: 20, paddingVertical: 16 },
+  cardIcon: { marginTop: 2 },
   cardHeadText: { flex: 1, minWidth: 0 },
-  cardBody: { gap: SPACE.lg, paddingHorizontal: SPACE.lg, paddingBottom: SPACE.lg },
-  detailsToggle: { alignSelf: 'flex-start', marginTop: SPACE.sm },
-  rawBox: { marginTop: SPACE.xs, maxHeight: 128 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm },
+  cardBody: { gap: 16, padding: 20, paddingTop: 0 },
+  problem: { borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingVertical: 12 },
+  detailsToggle: { marginTop: 8, alignSelf: 'flex-start' },
+  rawBox: { marginTop: 4, maxHeight: 128 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });

@@ -7,7 +7,7 @@
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Codicon, type CodiconName } from '../ui/Codicon.tsx';
-import { Loader } from '../components/loader/index.ts';
+import { Dither } from '../ui/Dither.tsx';
 import { GlyphSpinner } from '../ui/loaders/GlyphSpinner.tsx';
 import { DisclosureCaret } from '../ui/motion.tsx';
 import { useTokens } from '../ui/tokens.ts';
@@ -83,9 +83,7 @@ export function SectionHeader({
   const body = (
     <>
       {icon}
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Loader variant="dither" size={12} color={t.uiAccentSecondary} />
-      </View>
+      <Dither color={t.uiAccentSecondary} />
       <Text numberOfLines={1} style={[styles.sectionLabel, { color: t.uiAccentSecondary }]}>
         {label}
       </Text>

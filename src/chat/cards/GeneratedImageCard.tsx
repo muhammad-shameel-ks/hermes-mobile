@@ -1,13 +1,14 @@
 /**
- * An `image_generate` call as the image it made. While it runs, beUI's Image
- * Generation holds the requested shape with its dot lattice and status; once the
- * image lands MediaImage replaces it and opens the lightbox on tap.
+ * An `image_generate` call as the image it made. While it runs, a frame in the
+ * requested shape holds the place (a hint only, not a promise about the
+ * delivered picture); once it lands the image replaces it and opens the
+ * lightbox on tap. The desktop's diffusion canvas is a quiet pulse here.
  */
 
-import { memo, useEffect, useState, type ComponentType } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { memo, useEffect } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 
-import type { ImageGenerationProps } from '../../components/image-generation/index.ts';
 import { useTokens } from '../../ui/tokens.ts';
 import { generatedImageDimensionsFromResult, generatedImageFromResult } from '../generatedImage.ts';
 import type { ToolPart } from '../transcript.ts';
@@ -17,49 +18,47 @@ const ASPECT_HINTS: Record<string, number> = { landscape: 16 / 9, square: 1, por
 
 const hintedRatio = (aspect?: string) => ASPECT_HINTS[String(aspect ?? '').toLowerCase().trim()] ?? ASPECT_HINTS.landscape;
 
-const stringArg = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : undefined);
-
 /** whether this call has an image card to show, rather than the generic row */
 export const hasGeneratedImage = (tool: ToolPart): boolean => tool.status === 'running' || generatedImageFromResult(tool.result) !== null;
 
+function Rendering({ ratio }: { ratio: number }) {
+  const t = useTokens();
+  const reduced = useReducedMotion();
+  const pulse = useSharedValue(0.55);
+  useEffect(() => {
+    if (reduced) return;
+    pulse.value = withRepeat(withTiming(1, { duration: 900, easing: Easing.inOut(Easing.ease) }), -1, true);
+  }, [pulse, reduced]);
+  const animated = useAnimatedStyle(() => ({ opacity: pulse.value }));
+  return (
+    <View style={styles.wrap}>
+      <View
+        accessible
+        accessibilityRole="progressbar"
+        accessibilityLabel="Rendering image"
+        accessibilityLiveRegion="polite"
+        style={[styles.frame, { aspectRatio: ratio, borderRadius: t.radius['2xl'], backgroundColor: t.uiBgTertiary }]}
+      >
+        <Animated.View style={animated}>
+          <Text style={{ color: t.uiTextTertiary, fontSize: t.type.caption }}>Rendering image…</Text>
+        </Animated.View>
+      </View>
+    </View>
+  );
+}
+
 function GeneratedImageCardImpl({ tool }: { tool: ToolPart }) {
   const t = useTokens();
-  const ratio = hintedRatio(stringArg(tool.args.aspect_ratio));
+  const aspect = typeof tool.args.aspect_ratio === 'string' ? tool.args.aspect_ratio : undefined;
+  const ratio = hintedRatio(aspect);
   const image = tool.status === 'running' ? null : generatedImageFromResult(tool.result);
-  // Skia loads when the first image starts generating, not with the chat.
-  const [Field, setField] = useState<ComponentType<ImageGenerationProps> | null>(null);
-  useEffect(() => {
-    if (image || Field) return;
-    const load = () => require('../../components/image-generation/index.ts') as { ImageGeneration: ComponentType<ImageGenerationProps> };
-    try {
-      setField(() => load().ImageGeneration);
-    } catch {
-      // a failed native load leaves the plain frame below
-    }
-  }, [image, Field]);
-  if (!image) {
-    return (
-      <View style={styles.wrap}>
-        {Field ? (
-          <Field
-            status="generating"
-            aspectRatio={ratio}
-            prompt={stringArg(tool.args.prompt)}
-            resolution={stringArg(tool.args.resolution) ?? ''}
-            size="fluid"
-          />
-        ) : (
-          <View style={[styles.fallback, { aspectRatio: ratio, borderRadius: t.radius['2xl'], backgroundColor: t.uiBgTertiary }]} />
-        )}
-      </View>
-    );
-  }
+  if (!image) return <Rendering ratio={ratio} />;
   return <MediaImage src={image} alt="Generated image" dims={generatedImageDimensionsFromResult(tool.result)} hintRatio={ratio} radius={t.radius['2xl']} />;
 }
 
 export const GeneratedImageCard = memo(GeneratedImageCardImpl);
 
 const styles = StyleSheet.create({
-  wrap: { width: '100%', maxWidth: 420, marginVertical: 8 },
-  fallback: { width: '100%', opacity: 0.6 },
+  wrap: { width: '100%', marginVertical: 8, alignItems: 'flex-start' },
+  frame: { width: '100%', maxWidth: 420, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
 });

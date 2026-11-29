@@ -16,8 +16,6 @@ import { shallowEqual } from '../chat/selector.ts';
 import { useChatSelector } from '../chat/useChatSelector.ts';
 import { openFiles } from '../files/open.tsx';
 import { openKanban } from '../kanban/open.tsx';
-import { SectionCard } from '../ui/beui/primitives.tsx';
-import { SPACE } from '../ui/native.ts';
 import { usePullRefresh } from '../ui/usePullRefresh.tsx';
 import { NavRow, SearchField } from './chrome.tsx';
 import { rowDotState } from './dotStates.ts';
@@ -176,28 +174,26 @@ export const SessionsPane = memo(function SessionsPane({ controller, list, onClo
     () => (
       <>
         {pull.header}
-        <SectionCard style={styles.navCard}>
-          <View style={styles.nav}>
-            <NavRow label="New session" icon="robot" onPress={() => latest.current.onNewSession()} />
-            <NavRow label="Capabilities" icon="symbol-misc" onPress={routes.openCapabilities} />
-            <NavRow
-              label="Files"
-              icon="folder"
-              onPress={() => {
-                latest.current.onClose();
-                openFiles(latest.current.overlay);
-              }}
-            />
-            <NavRow
-              label="Kanban"
-              icon="project"
-              onPress={() => {
-                latest.current.onClose();
-                openKanban(latest.current.overlay);
-              }}
-            />
-          </View>
-        </SectionCard>
+        <View style={styles.nav}>
+          <NavRow label="New session" icon="robot" onPress={() => latest.current.onNewSession()} />
+          <NavRow label="Capabilities" icon="symbol-misc" onPress={routes.openCapabilities} />
+          <NavRow
+            label="Files"
+            icon="folder"
+            onPress={() => {
+              latest.current.onClose();
+              openFiles(latest.current.overlay);
+            }}
+          />
+          <NavRow
+            label="Kanban"
+            icon="project"
+            onPress={() => {
+              latest.current.onClose();
+              openKanban(latest.current.overlay);
+            }}
+          />
+        </View>
 
         {corrupt ? <StorageCorruptNotice /> : null}
 
@@ -232,8 +228,7 @@ export const SessionsPane = memo(function SessionsPane({ controller, list, onClo
 
 const styles = StyleSheet.create({
   scroll: { flex: 1 },
-  content: { paddingHorizontal: SIDEBAR_INSET, paddingBottom: SPACE.md },
-  navCard: { marginTop: SPACE.sm },
-  nav: { gap: 2, paddingVertical: SPACE.xs },
-  search: { paddingHorizontal: 10, paddingBottom: SPACE.xs, paddingTop: SPACE.xs },
+  content: { paddingHorizontal: SIDEBAR_INSET, paddingBottom: 12 },
+  nav: { gap: 2, paddingTop: 10, paddingBottom: 10 },
+  search: { paddingHorizontal: 10, paddingBottom: 4, paddingTop: 4 },
 });

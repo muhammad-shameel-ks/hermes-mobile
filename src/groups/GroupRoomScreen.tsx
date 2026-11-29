@@ -5,7 +5,7 @@
  * leaves typing in the composer alone.
  */
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Alert, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { KeyboardPaddedView } from '../ui/KeyboardPaddedView.tsx';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Bot } from '../bots/roster.ts';
@@ -13,11 +13,8 @@ import type { ChatController, ChatSnapshot } from '../chat/controller.ts';
 import { shallowEqual } from '../chat/selector.ts';
 import { useChatSelector } from '../chat/useChatSelector.ts';
 import { ActionButton } from '../settings/primitives.tsx';
-import { Button } from '../components/button/index.ts';
-import { Card } from '../components/card/index.ts';
-import { Loader } from '../components/loader/index.ts';
 import { ActionSheet, Sheet, type SheetAction } from '../ui/Sheet.tsx';
-import { PAGE_INSET, ROUND, SPACE, TOUCH, TYPE } from '../ui/native.ts';
+import { GlyphSpinner } from '../ui/loaders/GlyphSpinner.tsx';
 import { useTokens } from '../ui/tokens.ts';
 import { useRoom } from './hooks.ts';
 import type { GroupsModel } from './model.ts';
@@ -123,7 +120,7 @@ export default function GroupRoomScreen({ controller, model, roomId, name, onClo
   if (room.phase === 'loading') {
     body = (
       <View style={styles.center}>
-        <Loader variant="spinner" size={20} color={t.uiTextTertiary} label="Loading group chat" />
+        <GlyphSpinner size={20} color={t.uiTextTertiary} />
       </View>
     );
   } else if (room.phase === 'error') {
@@ -131,18 +128,26 @@ export default function GroupRoomScreen({ controller, model, roomId, name, onClo
       <View style={styles.center}>
         <Text style={[styles.stateTitle, { color: t.dtDestructive }]}>Could not load this group chat.</Text>
         {room.readError ? <Text style={[styles.stateDetail, { color: t.uiTextTertiary }]}>{room.readError}</Text> : null}
-        <Button variant="secondary" size="md" onPress={() => void store.refresh()} style={styles.stateAction}>
-          Retry
-        </Button>
+        <Pressable
+          onPress={() => void store.refresh()}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.retry, { backgroundColor: t.uiBgSecondary, borderRadius: t.radius['2xl'] }, pressed && { opacity: 0.7 }]}
+        >
+          <Text style={{ color: t.uiTextSecondary, fontSize: 14, fontWeight: '500' }}>Retry</Text>
+        </Pressable>
       </View>
     );
   } else if (room.phase === 'gone') {
     body = (
       <View style={styles.center}>
         <Text style={[styles.stateTitle, { color: t.uiTextPrimary }]}>This group chat was disbanded.</Text>
-        <Button variant="secondary" size="md" onPress={onClose} style={styles.stateAction}>
-          Back
-        </Button>
+        <Pressable
+          onPress={onClose}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.retry, { backgroundColor: t.uiBgSecondary, borderRadius: t.radius['2xl'] }, pressed && { opacity: 0.7 }]}
+        >
+          <Text style={{ color: t.uiTextSecondary, fontSize: 14, fontWeight: '500' }}>Back</Text>
+        </Pressable>
       </View>
     );
   } else {
@@ -150,29 +155,18 @@ export default function GroupRoomScreen({ controller, model, roomId, name, onClo
     body = (
       <View style={styles.flex}>
         {room.readError ? (
-          <Card
-            variant="muted"
-            size="compact"
-            className="gap-0 py-0"
-            style={[styles.banner, { backgroundColor: t.uiRowActiveBackground, borderRadius: ROUND.card }]}
-            accessibilityLiveRegion="polite"
-          >
-            <Loader variant="spinner" size={12} color={t.uiTextTertiary} label="Refreshing group chat" />
-            <Text style={[TYPE.caption, styles.bannerText, { color: t.uiTextTertiary }]}>
+          <View style={[styles.banner, { backgroundColor: t.uiRowActiveBackground, borderRadius: t.radius['2xl'] }]} accessibilityLiveRegion="polite">
+            <GlyphSpinner size={12} color={t.uiTextTertiary} />
+            <Text style={{ flex: 1, color: t.uiTextTertiary, fontSize: 13, lineHeight: 18 }}>
               {'Could not refresh this group chat. Retrying…'}
               <Text style={{ color: t.uiTextQuaternary }}>{` ${room.readError}`}</Text>
             </Text>
-          </Card>
+          </View>
         ) : null}
         {driverMissing ? (
-          <Card
-            variant="muted"
-            size="compact"
-            className="gap-0 py-0"
-            style={[styles.banner, { backgroundColor: t.uiRowActiveBackground, borderRadius: ROUND.card }]}
-          >
-            <Text style={[TYPE.caption, styles.bannerText, { color: t.uiTextTertiary }]}>Group driver unavailable. Update or reconnect the owning gateway.</Text>
-          </Card>
+          <View style={[styles.banner, { backgroundColor: t.uiRowActiveBackground, borderRadius: t.radius['2xl'] }]}>
+            <Text style={{ flex: 1, color: t.uiTextTertiary, fontSize: 13, lineHeight: 18 }}>Group driver unavailable. Update or reconnect the owning gateway.</Text>
+          </View>
         ) : null}
         <RoomActivity events={room.events} members={members} working={room.driver?.working ?? false} now={Math.floor(Date.now() / 1000)} />
         <RoomTimeline
@@ -262,7 +256,7 @@ function RenameSheet({
   return (
     <Sheet visible={visible} onClose={busy ? () => undefined : onClose}>
       <View style={styles.renameForm}>
-        <Text style={[TYPE.section, { color: t.uiTextPrimary }]}>Rename group chat</Text>
+        <Text style={{ color: t.uiTextPrimary, fontSize: 15, fontWeight: '600' }}>Rename group chat</Text>
         <TextInput
           autoFocus
           selectTextOnFocus
@@ -274,7 +268,7 @@ function RenameSheet({
           returnKeyType="done"
           placeholderTextColor={t.uiTextQuaternary}
           accessibilityLabel="Group name"
-          style={[styles.renameInput, { color: t.uiTextPrimary, backgroundColor: t.uiBgTertiary, borderRadius: ROUND.control }]}
+          style={[styles.renameInput, { color: t.uiTextPrimary, backgroundColor: t.uiBgTertiary, borderRadius: t.radius['2xl'] }]}
         />
         <View style={styles.renameButtons}>
           <ActionButton label="Cancel" variant="ghost" disabled={busy} onPress={onClose} />
@@ -288,15 +282,14 @@ function RenameSheet({
 const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: SPACE.xxxl, gap: SPACE.md },
-  stateTitle: { ...TYPE.row, textAlign: 'center' },
-  stateDetail: { ...TYPE.caption, textAlign: 'center' },
-  stateAction: { alignSelf: 'center', marginTop: SPACE.xs },
-  banner: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, marginHorizontal: SPACE.md, marginTop: SPACE.sm, paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm },
-  bannerText: { flex: 1 },
-  actionError: { paddingHorizontal: PAGE_INSET, paddingTop: SPACE.xs },
-  actionErrorText: { ...TYPE.caption },
-  renameForm: { paddingHorizontal: PAGE_INSET, paddingTop: SPACE.xs, paddingBottom: SPACE.sm, gap: SPACE.xs },
-  renameInput: { ...TYPE.body, paddingHorizontal: SPACE.md, minHeight: TOUCH, marginTop: SPACE.sm },
-  renameButtons: { flexDirection: 'row', justifyContent: 'flex-end', gap: SPACE.sm, marginTop: SPACE.md },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, gap: 12 },
+  stateTitle: { fontSize: 16, fontWeight: '500', textAlign: 'center' },
+  stateDetail: { fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  retry: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 16, marginTop: 4 },
+  banner: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginTop: 8, paddingHorizontal: 12, paddingVertical: 8 },
+  actionError: { paddingHorizontal: 20, paddingTop: 6 },
+  actionErrorText: { fontSize: 13, lineHeight: 18 },
+  renameForm: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 8, gap: 4 },
+  renameInput: { fontSize: 15, paddingHorizontal: 12, minHeight: 44, marginTop: 8 },
+  renameButtons: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 12 },
 });

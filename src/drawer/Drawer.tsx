@@ -7,7 +7,7 @@
  */
 
 import { Activity, memo, useEffect, useState } from 'react';
-import { BackHandler, Pressable, StyleSheet, View } from 'react-native';
+import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, { useAnimatedReaction, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -18,10 +18,8 @@ import type { BotSection } from '../bots/sections.ts';
 import type { ChatController, SessionInfo } from '../chat/controller.ts';
 import type { GroupsModel } from '../groups/model.ts';
 import type { GroupRoom } from '../groups/rooms.ts';
-import { Tabs, TabsList, TabsTrigger } from '../components/tabs/index.ts';
 import { mixPct } from '../ui/color.ts';
 import { tick } from '../ui/haptics.ts';
-import { PAGE_INSET } from '../ui/native.ts';
 import { useTokens } from '../ui/tokens.ts';
 import { BotsPane } from './BotsPane.tsx';
 import { Footer } from './Footer.tsx';
@@ -57,7 +55,6 @@ type Props = {
   onRetryRoster: () => void;
   onRefreshRoster: () => Promise<unknown>;
   onProfileChip: () => void;
-  onSettings: () => void;
   loadImage: (name: string) => Promise<string | null>;
 };
 
@@ -175,43 +172,51 @@ const DrawerContent = memo(function DrawerContent(props: Props) {
         profileLabel={props.profileLabel}
         showProfile={props.tab === 'sessions'}
         onProfileChip={props.onProfileChip}
-        onSettings={props.onSettings}
+        onClose={props.onClose}
       />
     </>
   );
 });
 
 /**
- * The drawer's tab switch, a beUI segment control on the sidebar surface: the selected segment rides
- * the primary indicator, the labels take the indicator's foreground. A 48-point trigger keeps the
- * control on the native touch scale.
+ * The zone's tab strip (components/ui/pane-tab.tsx `PaneTabStrip`): tabs on the sidebar surface, the
+ * active one in the foreground with a 2 px underline in the skin's primary, the label semibold uppercase
+ * at the wide tracking. Parity deviation (touch): 48dp, not 28, with a 13pt label.
  */
 const TabStrip = memo(function TabStrip({ tab, onTab }: { tab: DrawerTab; onTab: (tab: DrawerTab) => void }) {
+  const t = useTokens();
   return (
-    <View style={styles.strip}>
-      <Tabs
-        value={tab}
-        variant="segment"
-        onValueChange={(next) => {
-          const value = next as DrawerTab;
-          if (value === tab) return;
-          tick();
-          onTab(value);
-        }}
-      >
-        <TabsList>
-          {TABS.map(({ value, label }) => (
-            <TabsTrigger key={value} value={value} className="min-h-12 px-5">
-              {label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
+    <View style={styles.strip} accessibilityRole="tablist">
+      {TABS.map(({ value, label }, index) => {
+        const active = value === tab;
+        return (
+          <Pressable
+            key={value}
+            onPress={() => {
+              if (!active) tick();
+              onTab(value);
+            }}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+            style={({ pressed }) => [
+              styles.tab,
+              index > 0 && { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: t.uiStrokeQuaternary },
+              pressed && !active && { backgroundColor: t.uiControlHoverBackground },
+            ]}
+          >
+            <Text style={[styles.tabLabel, { color: active ? t.dtForeground : t.uiTextTertiary }]}>{label}</Text>
+            {active ? <View pointerEvents="none" style={[styles.underline, { backgroundColor: t.uiAccentSecondary }]} /> : null}
+          </Pressable>
+        );
+      })}
     </View>
   );
 });
 
 const styles = StyleSheet.create({
   panel: { position: 'absolute', top: 0, bottom: 0, left: 0, borderRightWidth: StyleSheet.hairlineWidth },
-  strip: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 56, paddingHorizontal: PAGE_INSET / 2 },
+  strip: { flexDirection: 'row', height: 48 },
+  tab: { justifyContent: 'center', paddingHorizontal: 20, maxWidth: 192 },
+  underline: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 2 },
+  tabLabel: { fontSize: 13, lineHeight: 17, fontWeight: '600', letterSpacing: 0.8, textTransform: 'uppercase' },
 });

@@ -23,11 +23,9 @@ import type { AppState } from '../app/boot-state.ts';
 import type { Hosted } from '../app/controllerHost.ts';
 import { restore, runningStack, signedInStack } from '../app/signedIn.ts';
 import type { ChatController } from '../chat/controller.ts';
-import { Button } from '../components/button/index.ts';
-import { Loader } from '../components/loader/index.ts';
 import { APP_FONTS } from '../ui/fonts.ts';
-import { SPACE, TYPE } from '../ui/native.ts';
 import { ThemeProvider } from '../ui/ThemeProvider.tsx';
+import { ShimmerText } from '../ui/ShimmerText.tsx';
 import { useTokens } from '../ui/tokens.ts';
 import { CardFrame, PresenceContext, ReadyCard } from './AssistantCard.tsx';
 
@@ -154,17 +152,22 @@ function AssistantScreen() {
       ) : (
         <CardFrame phase="idle" onClose={close} onOpenApp={openApp}>
           {boot.kind === 'starting' ? (
-            <View style={[styles.body, styles.connecting]}>
-              <Loader variant="spinner" size={16} label="Connecting to Hermes…" style={styles.connectingLoader} />
-              <Text style={[TYPE.body, { color: t.uiTextSecondary }]}>Connecting to Hermes…</Text>
+            <View style={styles.body}>
+              <ShimmerText fontSize={t.type.text} style={{ fontSize: t.type.text, color: t.uiTextSecondary }}>
+                Connecting to Hermes…
+              </ShimmerText>
             </View>
           ) : (
             <View style={styles.body}>
-              <Text style={[TYPE.title, { color: t.uiTextPrimary }]}>{boot.title}</Text>
-              {boot.detail ? <Text style={[TYPE.body, { color: t.uiTextSecondary }]}>{boot.detail}</Text> : null}
-              <Button variant="primary" size="md" onPress={boot.retry ? retry : openApp} style={styles.action}>
-                {boot.retry ? 'Try again' : 'Open Hermes'}
-              </Button>
+              <Text style={[styles.title, { color: t.uiTextPrimary }]}>{boot.title}</Text>
+              {boot.detail ? <Text style={[styles.detail, { color: t.uiTextSecondary }]}>{boot.detail}</Text> : null}
+              <Pressable
+                accessibilityRole="button"
+                onPress={boot.retry ? retry : openApp}
+                style={({ pressed }) => [styles.action, { backgroundColor: t.dtForeground, borderRadius: t.radius.lg, opacity: pressed ? 0.9 : 1 }]}
+              >
+                <Text style={[styles.actionText, { color: t.dtBackground }]}>{boot.retry ? 'Try again' : 'Open Hermes'}</Text>
+              </Pressable>
             </View>
           )}
         </CardFrame>
@@ -190,8 +193,9 @@ export default function AssistantApp() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: 'transparent' },
-  body: { gap: SPACE.sm, paddingHorizontal: 2, paddingBottom: SPACE.xs, alignItems: 'flex-start' },
-  connecting: { flexDirection: 'row', alignItems: 'center' },
-  connectingLoader: { alignSelf: 'center' },
-  action: { marginTop: SPACE.xs },
+  body: { gap: 8, paddingHorizontal: 2, paddingBottom: 4, alignItems: 'flex-start' },
+  title: { fontSize: 16, fontWeight: '600' },
+  detail: { fontSize: 14, lineHeight: 20 },
+  action: { marginTop: 6, paddingHorizontal: 14, paddingVertical: 9 },
+  actionText: { fontSize: 14, fontWeight: '600' },
 });

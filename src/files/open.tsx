@@ -16,13 +16,13 @@ import { openInBrowser } from './transfer.ts';
 const FilesScreen = lazyScreen(() => require('./FilesScreen.tsx') as typeof import('./FilesScreen.tsx'));
 const PreviewScreen = lazyScreen(() => require('./PreviewScreen.tsx') as typeof import('./PreviewScreen.tsx'));
 
-export function openFilesAt(overlay: OverlayApi, root: string, path: string): void {
+function pushDirectory(overlay: OverlayApi, root: string, path: string) {
   overlay.push(`files:${path}`, (close) => (
     <FilesScreen
       root={root}
       path={path}
       onClose={close}
-      onOpenDirectory={(nextRoot, next) => openFilesAt(overlay, nextRoot, next)}
+      onOpenDirectory={(nextRoot, next) => pushDirectory(overlay, nextRoot, next)}
       onOpenFile={(entry) => openPreview(overlay, { kind: 'file', origin: 'files', path: entry.path, size: entry.size ?? undefined, mimeType: entry.mime_type ?? undefined })}
     />
   ));
@@ -32,7 +32,7 @@ export function openFiles(overlay: OverlayApi): void {
   overlay.push('files', (close) => (
     <FilesScreen
       onClose={close}
-      onOpenDirectory={(root, path) => openFilesAt(overlay, root, path)}
+      onOpenDirectory={(root, path) => pushDirectory(overlay, root, path)}
       onOpenFile={(entry) => openPreview(overlay, { kind: 'file', origin: 'files', path: entry.path, size: entry.size ?? undefined, mimeType: entry.mime_type ?? undefined })}
     />
   ));

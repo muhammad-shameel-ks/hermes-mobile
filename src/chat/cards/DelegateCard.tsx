@@ -20,7 +20,7 @@ import { formatDurationSeconds } from '../toolView.ts';
 import type { ToolPart } from '../transcript.ts';
 import { cardEnv, useLiveSubagents } from './env.ts';
 import { GlyphSpinner } from '../../ui/loaders/GlyphSpinner.tsx';
-import { ThinkingShimmer } from '../../components/loading-states/index.ts';
+import { ShimmerText } from '../../ui/ShimmerText.tsx';
 
 /** the model's own name without its provider path */
 const modelLabel = (model: string) => model.split('/').pop() || model;
@@ -80,7 +80,9 @@ function Row({ row }: { row: DelegateRow }) {
       {activity ? (
         live ? (
           <View style={[styles.activity, { opacity: SCAFFOLD_OPACITY }]}>
-            <ThinkingShimmer className="text-xs">{activity}</ThinkingShimmer>
+            <ShimmerText style={{ color: t.conversationScaffoldMeta, fontSize: t.type.tool, lineHeight: t.type.lineHeight }} fontSize={t.type.tool}>
+              {activity}
+            </ShimmerText>
           </View>
         ) : (
           <Text

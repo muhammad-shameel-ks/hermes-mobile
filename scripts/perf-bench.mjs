@@ -80,9 +80,12 @@ await section('stream', async (bench) => {
   const { deriveTail } = await import('../src/chat/turnActivity.ts');
   const { splitMarkdownBlocks } = await import('../src/chat/markdownBlocks.ts');
   const { splitMediaTags } = await import('../src/chat/media.ts');
+  const { StreamReveal } = await import('../src/chat/streamReveal.ts');
+  const { fadeTail } = await import('../src/chat/streamFade.ts');
   const { BlockKeys } = await import('../src/chat/markdownKeys.ts');
   const { counterKeys, markdownTree } = await import('../tests/support/markdownTree.ts');
   const { lexer } = await import('marked');
+  const { createElement } = await import('react');
   const lex = (src) => lexer(src, { gfm: true });
 
   // reasoning, a line of text, six tool calls with 40 KB results, then the answer in 4-character deltas, three to a 50 ms beat
@@ -152,6 +155,29 @@ await section('stream', async (bench) => {
   };
   const note = (label) => rows.push({ section: 'stream', label, median: NaN, min: NaN, per: null });
   note(`open-block remounts over ${texts.length} beats: post-order counter ${remounts(counterKeys())}, BlockKeys ${remounts(new BlockKeys())}`);
+
+  // one reveal tick on the largest open block of the answer: the spans, then the repaint of its elements
+  const painter = {
+    slots: (element) => (Array.isArray(element.props.li) ? ['li'] : ['children']),
+    ink: () => undefined,
+    dim: (element) => element,
+    paint: (text, ink, alpha, key) => createElement('paint', { key, ink, alpha }, text),
+  };
+  let sample = texts[0];
+  let openText = '';
+  for (const text of texts) {
+    const split = splitMarkdownBlocks(text, lex);
+    const open = split.blocks[split.blocks.length - 1].text;
+    if (open.length > openText.length) [sample, openText] = [text, open];
+  }
+  const elements = markdownTree(openText, new BlockKeys());
+  const reveal = new StreamReveal();
+  reveal.arrive(sample.length - 40, 0);
+  reveal.arrive(sample.length, 1_000);
+  const from = sample.length - openText.length;
+  bench(`reveal tick (spans + fadeTail, ${openText.length}-char open block) x 100`, () => {
+    for (let i = 0; i < 100; i += 1) fadeTail(elements, reveal.spans(from, sample.length, 1_000 + (i % 50)), '#000', painter);
+  }, 100);
 });
 
 // ─── drawer lists: 2k sessions ───────────────────────────────────────────────

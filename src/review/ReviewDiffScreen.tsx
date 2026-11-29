@@ -14,7 +14,6 @@ import { createReviewRest, errorMessage } from '../files/rest.ts';
 import { copyText } from '../ui/clipboard.ts';
 import { EmptyState, ErrorBanner, HeaderAction, Loading } from '../files/ui.tsx';
 import { ActionSheet, type SheetAction } from '../ui/Sheet.tsx';
-import { PAGE_INSET, SPACE, TYPE } from '../ui/native.ts';
 import { MONO, useTokens } from '../ui/tokens.ts';
 import { DiffView } from './DiffView.tsx';
 import { diffRows, isBinaryDiff } from './diff.ts';
@@ -61,11 +60,11 @@ export default function ReviewDiffScreen({
   return (
     <OverlayScreen title={baseName(file.path)} onBack={onClose} trailing={<HeaderAction icon="ellipsis" label="File actions" onPress={() => setSheet(true)} />}>
       <View style={[styles.info, { borderBottomColor: t.uiStrokeSecondary }]}>
-        <Text numberOfLines={1} ellipsizeMode="head" style={[TYPE.micro, { flex: 1, color: t.uiTextSecondary, fontFamily: MONO }]}>
+        <Text numberOfLines={1} ellipsizeMode="head" style={{ flex: 1, color: t.uiTextSecondary, fontFamily: MONO, fontSize: 10.56 }}>
           {displayPath(file.path)}
         </Text>
-        <DiffCount added={file.added} removed={file.removed} size={TYPE.micro.fontSize} />
-        {file.staged ? <Text style={[TYPE.micro, { color: t.uiGreen }]}>Staged</Text> : null}
+        <DiffCount added={file.added} removed={file.removed} size={10.24} />
+        {file.staged ? <Text style={{ color: t.uiGreen, fontSize: 10 }}>Staged</Text> : null}
       </View>
       {error ? <ErrorBanner text={error} /> : null}
       {diff === null ? (
@@ -81,5 +80,5 @@ export default function ReviewDiffScreen({
 }
 
 const styles = StyleSheet.create({
-  info: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, paddingHorizontal: PAGE_INSET, paddingVertical: SPACE.sm, borderBottomWidth: StyleSheet.hairlineWidth },
+  info: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
 });

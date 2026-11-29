@@ -19,15 +19,11 @@ import { openEntry, openTranscript } from '../chat/chatSlices.ts';
 import type { ChatController, ChatSnapshot } from '../chat/controller.ts';
 import { Markdown } from '../chat/Markdown.tsx';
 import { useChatSelector } from '../chat/useChatSelector.ts';
-import { Button } from '../components/button/index.ts';
-import { Card } from '../components/card/index.ts';
-import { Loader } from '../components/loader/index.ts';
 import { Codicon } from '../ui/Codicon.tsx';
-import { IconButton } from '../ui/beui/primitives.tsx';
 import { mixPct } from '../ui/color.ts';
 import { KeyboardPaddedView } from '../ui/KeyboardPaddedView.tsx';
-import { ROUND, SPACE, TYPE } from '../ui/native.ts';
-import { ThinkingShimmer } from '../components/loading-states/index.ts';
+import { GlyphSpinner } from '../ui/loaders/GlyphSpinner.tsx';
+import { ShimmerText } from '../ui/ShimmerText.tsx';
 import { useTokens, WORDMARK_FONT, type Tokens } from '../ui/tokens.ts';
 import { glowColors } from './glowColors.ts';
 import { assistantTurns, replyPhase, type TurnState } from './turns.ts';
@@ -110,37 +106,48 @@ export function CardFrame({ phase, level = STILL, label, onClose, onOpenApp, chi
       <AssistantGlow phase={phase} level={level} />
       <KeyboardPaddedView style={styles.dock}>
         <View style={{ paddingBottom: insets.bottom + 8 }}>
-          <Animated.View accessibilityViewIsModal style={settled ? follow : rise}>
-            <Card
-              variant="outlined"
-              size="compact"
-              className="py-0"
-              style={[styles.card, { backgroundColor: t.uiBgElevated, borderColor: t.uiStrokeSecondary }]}
-            >
-              <GestureDetector gesture={pan}>
-                <View style={styles.header}>
-                  <View style={[styles.grabber, { backgroundColor: t.uiStrokePrimary }]} />
-                  <View style={styles.headerRow}>
-                    <Text style={[styles.mark, { color: t.uiWordmark }]} accessibilityRole="header">
-                      HERMES
+          <Animated.View
+            accessibilityViewIsModal
+            style={[styles.card, { backgroundColor: t.uiBgElevated, borderColor: t.uiStrokeSecondary }, settled ? follow : rise]}
+          >
+            <GestureDetector gesture={pan}>
+              <View style={styles.header}>
+                <View style={[styles.grabber, { backgroundColor: t.uiStrokePrimary }]} />
+                <View style={styles.headerRow}>
+                  <Text style={[styles.mark, { color: t.uiWordmark }]} accessibilityRole="header">
+                    HERMES
+                  </Text>
+                  {label ? (
+                    <Text numberOfLines={1} style={[styles.label, { color: t.uiTextTertiary }]}>
+                      {label}
                     </Text>
-                    {label ? (
-                      <Text numberOfLines={1} style={[TYPE.caption, styles.label, { color: t.uiTextTertiary }]}>
-                        {label}
-                      </Text>
-                    ) : null}
-                    <View style={styles.spacer} />
-                    <IconButton icon="link-external" label="Open in Hermes" onPress={onOpenApp} color={t.uiTextSecondary} />
-                    <IconButton icon="close" label="Close" onPress={onClose} color={t.uiTextSecondary} />
-                  </View>
+                  ) : null}
+                  <View style={styles.spacer} />
+                  <IconButton icon="link-external" label="Open in Hermes" onPress={onOpenApp} />
+                  <IconButton icon="close" label="Close" onPress={onClose} />
                 </View>
-              </GestureDetector>
-              {children}
-            </Card>
+              </View>
+            </GestureDetector>
+            {children}
           </Animated.View>
         </View>
       </KeyboardPaddedView>
     </>
+  );
+}
+
+function IconButton({ icon, label, onPress }: { icon: 'link-external' | 'close'; label: string; onPress: () => void }) {
+  const t = useTokens();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      hitSlop={6}
+      style={({ pressed }) => [styles.iconButton, { borderRadius: t.radius.full }, pressed && { backgroundColor: t.uiControlHoverBackground }]}
+    >
+      <Codicon name={icon} size={16} color={t.uiTextSecondary} />
+    </Pressable>
   );
 }
 
@@ -240,51 +247,34 @@ export function ReadyCard({ hosted, onClose }: { hosted: Hosted<ChatController>;
     <CardFrame phase={glow} level={voice.level} label={label} onClose={onClose} onOpenApp={() => assistant?.openApp()}>
       {asked ? <Turns controller={controller} pending={pending} /> : null}
       {listening || !asked ? <Heard t={t} heard={voice.heard} listening={listening} available={voice.available} /> : null}
-      {blocked ? <Text style={[TYPE.caption, styles.notice, { color: t.uiTextSecondary }]}>Hermes is waiting for your approval. Open the chat in Hermes to answer.</Text> : null}
-      {notice ? <Text style={[TYPE.caption, styles.notice, { color: t.uiTextTertiary }]}>{notice}</Text> : null}
-      <Card
-        variant="muted"
-        size="compact"
-        className="gap-0 py-0"
-        style={[styles.composer, { borderColor: t.uiComposerBorder }]}
-      >
-        <View style={styles.composerRow}>
-          <TextInput
-            value={text}
-            onChangeText={setText}
-            onFocus={voice.cancel}
-            onSubmitEditing={submit}
-            editable={unlocked}
-            placeholder={asked ? 'Ask a follow-up' : 'Ask Hermes'}
-            placeholderTextColor={t.uiTextTertiary}
-            returnKeyType="send"
-            submitBehavior="blurAndSubmit"
-            style={[styles.input, { color: t.uiTextPrimary, fontSize: t.type.text }]}
-            selectionColor={t.uiAccent}
-            accessibilityLabel="Question"
-          />
-          {voice.available ? <MicButton t={t} status={voice.status} disabled={!unlocked} onPress={listening ? voice.finish : listen} /> : null}
-          {running && !canSend ? (
-            <Button
-              size="icon"
-              variant="primary"
-              accessibilityLabel="Stop"
-              onPress={() => void controller.stop()}
-              style={styles.primaryButton}
-              icon={(props) => <View style={[styles.stopGlyph, { backgroundColor: props.color as string }]} />}
-            />
-          ) : canSend ? (
-            <Button
-              size="icon"
-              variant="primary"
-              accessibilityLabel="Send"
-              onPress={submit}
-              style={styles.primaryButton}
-              icon={(props) => <Codicon name="arrow-up" size={props.size} color={props.color as string} />}
-            />
-          ) : null}
-        </View>
-      </Card>
+      {blocked ? <Text style={[styles.notice, { color: t.uiTextSecondary }]}>Hermes is waiting for your approval. Open the chat in Hermes to answer.</Text> : null}
+      {notice ? <Text style={[styles.notice, { color: t.uiTextTertiary }]}>{notice}</Text> : null}
+      <View style={[styles.composer, { backgroundColor: t.uiBgEditor, borderColor: t.uiComposerBorder, borderRadius: t.radius['2xl'] }]}>
+        <TextInput
+          value={text}
+          onChangeText={setText}
+          onFocus={voice.cancel}
+          onSubmitEditing={submit}
+          editable={unlocked}
+          placeholder={asked ? 'Ask a follow-up' : 'Ask Hermes'}
+          placeholderTextColor={t.uiTextTertiary}
+          returnKeyType="send"
+          submitBehavior="blurAndSubmit"
+          style={[styles.input, { color: t.uiTextPrimary, fontSize: t.type.text }]}
+          selectionColor={t.uiAccent}
+          accessibilityLabel="Question"
+        />
+        {voice.available ? <MicButton t={t} status={voice.status} disabled={!unlocked} onPress={listening ? voice.finish : listen} /> : null}
+        {running && !canSend ? (
+          <PrimaryButton t={t} label="Stop" onPress={() => void controller.stop()}>
+            <View style={[styles.stopGlyph, { backgroundColor: t.dtBackground }]} />
+          </PrimaryButton>
+        ) : canSend ? (
+          <PrimaryButton t={t} label="Send" onPress={submit}>
+            <Codicon name="arrow-up" size={18} color={t.dtBackground} />
+          </PrimaryButton>
+        ) : null}
+      </View>
     </CardFrame>
   );
 }
@@ -296,7 +286,9 @@ function Heard({ t, heard, listening, available }: { t: Tokens; heard: string; l
   if (listening) {
     return (
       <View style={styles.heardBox}>
-        <ThinkingShimmer className="text-lg">Listening…</ThinkingShimmer>
+        <ShimmerText fontSize={size} style={{ fontSize: size, color: t.uiTextSecondary }}>
+          Listening…
+        </ShimmerText>
       </View>
     );
   }
@@ -316,11 +308,25 @@ function MicButton({ t, status, disabled, onPress }: { t: Tokens; status: 'off' 
       hitSlop={4}
       style={({ pressed }) => [
         styles.roundButton,
-        { borderRadius: ROUND.pill, opacity: disabled ? 0.5 : 1 },
+        { borderRadius: t.radius.full, opacity: disabled ? 0.5 : 1 },
         active ? { backgroundColor: mixPct(primary, pressed ? 0.2 : 0.14, 'transparent') } : pressed && { backgroundColor: t.uiControlHoverBackground },
       ]}
     >
-      {status === 'settling' ? <Loader variant="spinner" size={14} color={primary} label="Finishing" /> : <Codicon name="mic" size={19} color={active ? primary : t.uiTextSecondary} />}
+      {status === 'settling' ? <GlyphSpinner size={14} color={primary} /> : <Codicon name="mic" size={19} color={active ? primary : t.uiTextSecondary} />}
+    </Pressable>
+  );
+}
+
+function PrimaryButton({ t, label, onPress, children }: { t: Tokens; label: string; onPress: () => void; children: ReactNode }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      hitSlop={6}
+      style={({ pressed }) => [styles.primaryButton, { backgroundColor: t.dtForeground, opacity: pressed ? 0.9 : 1 }]}
+    >
+      {children}
     </Pressable>
   );
 }
@@ -363,7 +369,9 @@ const TurnView = memo(function TurnView({ t, prompt, reply, state, activity, err
       </Text>
       {reply ? <Markdown text={reply} streaming={state === 'streaming'} /> : null}
       {activity ? (
-        <ThinkingShimmer className="text-xs">{activity}</ThinkingShimmer>
+        <ShimmerText fontSize={t.type.caption} style={{ fontSize: t.type.caption, color: t.conversationScaffoldText }}>
+          {activity}
+        </ShimmerText>
       ) : null}
       {error ? <Text style={[styles.notice, { color: t.uiRed }]}>{error}</Text> : null}
     </View>
@@ -371,40 +379,35 @@ const TurnView = memo(function TurnView({ t, prompt, reply, state, activity, err
 });
 
 const styles = StyleSheet.create({
-  dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: SPACE.sm },
+  dock: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 8 },
   card: {
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: ROUND.sheet,
-    paddingHorizontal: SPACE.md,
-    paddingBottom: SPACE.md,
-    gap: SPACE.sm,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingBottom: 12,
+    gap: 10,
     shadowColor: '#000',
     shadowOpacity: 0.25,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 6 },
     elevation: 12,
   },
-  header: { paddingTop: SPACE.sm },
+  header: { paddingTop: 8 },
   grabber: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, marginBottom: 6 },
-  headerRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
-  mark: { fontFamily: WORDMARK_FONT, ...TYPE.section, letterSpacing: 1.2 },
-  label: { flexShrink: 1 },
+  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  mark: { fontFamily: WORDMARK_FONT, fontSize: 15, letterSpacing: 1.2 },
+  label: { fontSize: 13, flexShrink: 1 },
   spacer: { flex: 1 },
+  iconButton: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   heard: { paddingHorizontal: 2 },
   heardBox: { paddingHorizontal: 2, alignItems: 'flex-start' },
-  notice: { paddingHorizontal: 2 },
-  turns: { gap: SPACE.lg, paddingHorizontal: 2, paddingBottom: SPACE.xs },
-  turn: { gap: SPACE.xs },
+  notice: { fontSize: 13, lineHeight: 18, paddingHorizontal: 2 },
+  turns: { gap: 16, paddingHorizontal: 2, paddingBottom: 4 },
+  turn: { gap: 6 },
   prompt: { fontWeight: '500' },
-  composer: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: ROUND.control,
-    paddingHorizontal: SPACE.md,
-    paddingVertical: 6,
-  },
-  composerRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
-  input: { flex: 1, minHeight: 40, paddingVertical: SPACE.sm, paddingHorizontal: 0 },
-  roundButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  primaryButton: { width: 36, height: 36, borderRadius: ROUND.pill, alignSelf: 'center' },
+  composer: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: StyleSheet.hairlineWidth, paddingLeft: 12, paddingRight: 6, paddingVertical: 6 },
+  input: { flex: 1, minHeight: 40, paddingVertical: 8, paddingHorizontal: 0 },
+  roundButton: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  primaryButton: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   stopGlyph: { width: 12, height: 12, borderRadius: 3 },
 });

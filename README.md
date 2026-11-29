@@ -17,7 +17,6 @@ Hermes Mobile does not run an agent itself. It connects to a Hermes gateway you 
 - Files and Review surfaces for browsing what the agent produced and the changes it made
 - Kanban: the gateway's task boards, a lane per page with a pipeline ribbon; hold a card to drag it onto another lane, open a task to steer its worker, comment, reassign or unblock it
 - Drawer you can swipe open and closed from the chat, with swipeable tabs
-- Native Android-style shell: bottom tabs for Chats, Review, Files and Settings, with large-title grouped settings cards
 - Model picker with thinking level, slash commands, and a message queue
 - Skins with light and dark appearances
 - Android digital assistant: pick Hermes as the phone's assistant and long-press power (or swipe from a corner) to ask it from any app, in a card that listens straight away under a glowing screen edge
